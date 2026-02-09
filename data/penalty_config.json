@@ -15,7 +15,7 @@
     ],
     "time_limit_seconds": 0,
     "scope": {
-        "month": "February",
+        "month": "March",
         "year": 2026
     },
     "penalty_ratio": 10,
@@ -35,5 +35,10 @@
         "Effort Equalization"
     ],
     "disabled_rules": [],
-    "preferred_pairs": []
+    "preferred_pairs": [
+        [
+            "Antoni Domanowski",
+            "Nina Andrzejczyk"
+        ]
+    ]
 }

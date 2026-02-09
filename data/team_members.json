@@ -25,11 +25,6 @@
         "both": false
     },
     {
-        "name": "Damian Bagnowski",
-        "role": "leader",
-        "both": false
-    },
-    {
         "name": "Diana Siwicka",
         "role": "follower",
         "both": false
@@ -86,11 +81,6 @@
     },
     {
         "name": "Natalia Khotsianovska",
-        "role": "follower",
-        "both": false
-    },
-    {
-        "name": "Patrycja Niemczuk",
         "role": "follower",
         "both": false
     },
