@@ -386,22 +386,6 @@
         ]
     },
     {
-        "name": "MCing",
-        "groups": [
-            {
-                "name": "Weekly MC",
-                "tasks": [
-                    "Weekly Master of Ceremony"
-                ],
-                "exclusive": [],
-                "PriorityAssignees": [],
-                "leader-group-count": 0,
-                "follower-group-count": 0,
-                "any-group-count": 1
-            }
-        ]
-    },
-    {
         "name": "DJing",
         "groups": [
             {
@@ -520,38 +504,6 @@
                     "Registration Intermediate Technique Wednesday",
                     "Registration Intermediate Bridge Course Wednesday"
                 ],
-                "PriorityAssignees": [],
-                "leader-group-count": 0,
-                "follower-group-count": 0,
-                "any-group-count": 1
-            }
-        ]
-    },
-    {
-        "name": "Lisek Manager",
-        "groups": [
-            {
-                "name": "Weekly Lisek Manager",
-                "tasks": [
-                    "Weekly Lisek Manager"
-                ],
-                "exclusive": [],
-                "PriorityAssignees": [],
-                "leader-group-count": 0,
-                "follower-group-count": 0,
-                "any-group-count": 1
-            }
-        ]
-    },
-    {
-        "name": "Weekly Social Media",
-        "groups": [
-            {
-                "name": "Weekly Social Media",
-                "tasks": [
-                    "Weekly Social Media Posts"
-                ],
-                "exclusive": [],
                 "PriorityAssignees": [],
                 "leader-group-count": 0,
                 "follower-group-count": 0,

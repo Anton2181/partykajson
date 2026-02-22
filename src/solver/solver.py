@@ -835,123 +835,118 @@ class SATSolver:
                                      'details': f" Intra-week: {group['name']} & {self.group_map[t_id]['name']}"
                                  })
 
-            # General Cooldowns (Adjacent Weeks) -> Build Graph
-            if P_COOLDOWN > 0:
-                for target in group.get('cooldown_groups', []):
-                    t_id = target[0]
-                    if t_id in self.group_map:
-                        # Directed Edge: Only add if g_id is "before" t_id (e.g. Week 15 -> Week 16)
-                        # Assumes ID sorting respects time or explicit check
-                        # We use ID check to ensure acyclic / uniqueness
-                        if g_id < t_id:
-                            cooldown_graph[g_id].append(t_id)
-                            
-                            # Add Base Pairwise Penalty (Length 2)
-                            candidates_g = set(self.get_group_candidates(group))
-                            candidates_t = set(self.get_group_candidates(self.group_map[t_id]))
-                            common = candidates_g.intersection(candidates_t)
-                            
-                            for person in common:
-                                # Exemption Check: If BOTH are exempt, skip penalty
-                                if self.is_exempt_assignment(group, person) and \
-                                   self.is_exempt_assignment(self.group_map[t_id], person):
-                                    continue
-
-                                var_g = self.assignments.get((g_id, person))
-                                var_t = self.assignments.get((t_id, person))
-                                
-                                if var_g is not None and var_t is not None:
-                                    penalty_var = self.model.NewBoolVar(f'pool_{g_id}_{t_id}_{person}')
-                                    self.model.AddBoolAnd([var_g, var_t]).OnlyEnforceIf(penalty_var)
-                                    self.model.AddBoolOr([var_g.Not(), var_t.Not()]).OnlyEnforceIf(penalty_var.Not())
-                                    objective_terms.append(penalty_var * P_COOLDOWN)
-                                    all_cost_vars.append(penalty_var)
-                                    
-                                    # Track
-                                    if person not in self.debug_vars: self.debug_vars[person] = {}
-                                    if 'cooldown' not in self.debug_vars[person]: self.debug_vars[person]['cooldown'] = []
-                                    self.debug_vars[person]['cooldown'].append({
-                                        'var': penalty_var,
-                                        'cost': P_COOLDOWN,
-                                        'details': f"{group['name']} (W{group['week']}) & {self.group_map[t_id]['name']} (W{self.group_map[t_id]['week']})"
-                                    })
-
-        # 2. Geometric Penalties (Streaks > 2)
-        # Find paths of length 3, 4, 5
-        # DFS to find chains
+        # General Cooldowns (Adjacent Weeks) -> Algebraic weekly approach
         if P_COOLDOWN > 0:
-            def find_chains(current_id, current_chain):
-                # current_chain contains [id1, id2, ..., current_id]
-                # Try to extend
-                next_ids = cooldown_graph.get(current_id, [])
-                if not next_ids:
-                    return
+            # 1. Group by Family and Week
+            # Only need to track if a person worked in a (Family, Week)
+            family_week_groups = {} # (fam, week) -> [group_ids]
+            for group in self.groups:
+                fw_key = (group.get('family', 'Unknown'), group['week'])
+                if fw_key not in family_week_groups:
+                    family_week_groups[fw_key] = []
+                family_week_groups[fw_key].append(group['id'])
 
-                for nid in next_ids:
-                    new_chain = current_chain + [nid]
-                    length = len(new_chain)
+            # 2. Sort weeks per family
+            families = set(k[0] for k in family_week_groups.keys())
+
+            for fam in families:
+                # Find all weeks for this family
+                weeks = sorted(list(set(k[1] for k in family_week_groups.keys() if k[0] == fam)))
+                
+                if not weeks: continue
+
+                for person in all_persons:
+                    person_fw_vars = {} # week -> worked_var
+                    person_fw_auto_worked = {} # week -> auto_worked_var or None
                     
-                    # If length >= 3, add geometric penalty
-                    if length >= 3:
-                        # Multipliers derived to match geometric totals (100, 300, 900, 2700):
-                        # L=3: Tot=300 (2 Pairs + 1 Streak). S3=100 (1x).
-                        # L=4: Tot=900 (3 Pairs + 2 S3 + 1 Streak). S4=400 (4x).
-                        # L=5: Tot=2700 (4 Pairs + 3 S3 + 2 S4 + 1 Streak). S5=1200 (12x).
+                    # 3. Create boolean "worked_in_week" variable for this person in this family
+                    for w in weeks:
+                        gids = family_week_groups[(fam, w)]
+                        # Only groups where this person is a candidate
+                        person_vars = [self.assignments[(gid, person)] for gid in gids if (gid, person) in self.assignments]
                         
-                        multiplier = 1
-                        if length == 4: multiplier = 4
-                        elif length == 5: multiplier = 12
-                        
-                        extra_cost = P_COOLDOWN * multiplier
-                        
-                        # Apply constraint for this specific person on this chain
-                        # Need intersection of candidates for ALL groups in chain
-                        common = set(self.get_group_candidates(self.group_map[new_chain[0]]))
-                        for cid in new_chain[1:]:
-                             common.intersection_update(self.get_group_candidates(self.group_map[cid]))
-                        
-                        for person in common:
-                            # Exemption Check: If ALL in chain are exempt, skip penalty
-                            is_chain_exempt = True
-                            for cid in new_chain:
-                                if not self.is_exempt_assignment(self.group_map[cid], person):
-                                    is_chain_exempt = False
+                        if person_vars:
+                            worked_var = self.model.NewBoolVar(f"worked_{fam}_w{w}_{person}")
+                            self.model.AddMaxEquality(worked_var, person_vars)
+                            person_fw_vars[w] = worked_var
+                            
+                            # Exempt logic: Find auto variables
+                            auto_vars = []
+                            for gid in gids:
+                                if (gid, person) in self.assignments:
+                                    if not self.is_exempt_assignment(self.group_map[gid], person):
+                                        auto_vars.append(self.assignments[(gid, person)])
+                            
+                            if auto_vars:
+                                auto_worked = self.model.NewBoolVar(f"auto_worked_{fam}_w{w}_{person}")
+                                self.model.AddMaxEquality(auto_worked, auto_vars)
+                                person_fw_auto_worked[w] = auto_worked
+                            else:
+                                person_fw_auto_worked[w] = None
+                    
+                    if not person_fw_vars: continue
+
+                    # 4. Find all streaks of weeks (lengths 2, 3, 4, 5)
+                    for L in range(2, 6):
+                        for i in range(len(weeks) - L + 1):
+                            # Check if it's continuous
+                            continuous = True
+                            for k in range(1, L):
+                                if weeks[i+k] != weeks[i+k-1] + 1:
+                                    continuous = False
                                     break
                             
-                            if is_chain_exempt:
+                            if not continuous: continue
+                            
+                            # Gather vars
+                            chain_worked_vars = [person_fw_vars.get(weeks[i+k]) for k in range(L)]
+                            if any(v is None for v in chain_worked_vars): continue # missing a week entirely for this person
+                            
+                            # Exempt check: the chain is penalized ONLY if at least one week has an auto assignment.
+                            chain_auto_vars = [person_fw_auto_worked.get(weeks[i+k]) for k in range(L)]
+                            chain_auto_vars = [v for v in chain_auto_vars if v is not None]
+                            
+                            if not chain_auto_vars:
+                                # All assignments in this chain are fully exempt
                                 continue
+                            
+                            # Condition: ALL worked vars are True AND AT LEAST ONE auto var is True.
+                            streak_active = self.model.NewBoolVar(f"streak_{L}_{fam}_w{weeks[i]}_w{weeks[i+L-1]}_{person}")
+                            self.model.AddBoolAnd(chain_worked_vars).OnlyEnforceIf(streak_active)
+                            self.model.AddBoolOr([v.Not() for v in chain_worked_vars]).OnlyEnforceIf(streak_active.Not())
+                            
+                            has_auto = self.model.NewBoolVar(f"has_auto_{L}_{fam}_w{weeks[i]}_w{weeks[i+L-1]}_{person}")
+                            self.model.AddBoolOr(chain_auto_vars).OnlyEnforceIf(has_auto)
+                            self.model.AddBoolAnd([v.Not() for v in chain_auto_vars]).OnlyEnforceIf(has_auto.Not())
+                            
+                            penalty_var = self.model.NewBoolVar(f"pen_{L}_{fam}_w{weeks[i]}_w{weeks[i+L-1]}_{person}")
+                            self.model.AddBoolAnd([streak_active, has_auto]).OnlyEnforceIf(penalty_var)
+                            self.model.AddBoolOr([streak_active.Not(), has_auto.Not()]).OnlyEnforceIf(penalty_var.Not())
+                            
+                            # Costs:
+                            multiplier = 1
+                            if L == 4: multiplier = 4
+                            elif L == 5: multiplier = 12
+                            
+                            extra_cost = P_COOLDOWN * multiplier
+                            objective_terms.append(penalty_var * extra_cost)
+                            all_cost_vars.append(penalty_var)
+                            
+                            # Track
+                            if person not in self.debug_vars: self.debug_vars[person] = {}
+                            if 'cooldown' not in self.debug_vars[person]: self.debug_vars[person]['cooldown'] = []
+                            
+                            chain_str = " -> ".join([f"W{weeks[i+k]}" for k in range(L)])
+                            details = f"{fam} Streak ({L} weeks): {chain_str}"
+                            if L == 2:
+                                details = f"{fam} Cooldown: {chain_str}"
+                            
+                            self.debug_vars[person]['cooldown'].append({
+                                'var': penalty_var,
+                                'cost': extra_cost,
+                                'details': details
+                            })
 
-                            # Verify vars exist
-                            vars_in_chain = [self.assignments.get((cid, person)) for cid in new_chain]
-                            if all(v is not None for v in vars_in_chain):
-                                chain_var = self.model.NewBoolVar(f'streak_{length}_{new_chain[0]}_{new_chain[-1]}_{person}')
-                                self.model.AddBoolAnd(vars_in_chain).OnlyEnforceIf(chain_var)
-                                self.model.AddBoolOr([v.Not() for v in vars_in_chain]).OnlyEnforceIf(chain_var.Not())
-                                
-                                objective_terms.append(chain_var * extra_cost)
-                                all_cost_vars.append(chain_var)
-                                
-                                # Track
-                                if person not in self.debug_vars: self.debug_vars[person] = {}
-                                if 'cooldown' not in self.debug_vars[person]: self.debug_vars[person]['cooldown'] = []
-                                
-                                # Format details
-                                names = [f"W{self.group_map[cid]['week']}" for cid in new_chain]
-                                chain_str = " -> ".join(names)
-                                
-                                self.debug_vars[person]['cooldown'].append({
-                                    'var': chain_var,
-                                    'cost': extra_cost,
-                                    'details': f"Geometric Streak ({length} weeks): {chain_str}"
-                                })
-
-                    # Recurse (Upper bound 5 weeks)
-                    if length < 5:
-                        find_chains(nid, new_chain)
-
-            # Initiate DFS from all nodes
-            for start_node in cooldown_graph:
-                find_chains(start_node, [start_node]) 
         for person in all_persons:
             if person not in self.debug_vars:
                 self.debug_vars[person] = {}
