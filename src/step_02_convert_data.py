@@ -159,7 +159,40 @@ def process_schedule(jan_df, tasks_data, calendar_data):
         # Handle NaNs
         if pd.isna(assignee): assignee = None
         if pd.isna(day): day = None
+        if pd.isna(day): day = None
         if pd.isna(time_slot): time_slot = None
+        
+        # --- Handle Swapped Columns (Assignee vs Description) ---
+        description_val = row.get('DESCRIPTION')
+        if pd.isna(description_val):
+             description_val = row.get('Description') # Try capitalization variant
+             
+        # Normalize
+        candidate_names = set()
+        for c_list in task_candidate_map.values():
+            candidate_names.update(c_list)
+            
+        # Helper to check if a string is a likely candidate name
+        # (Exact match in known candidates)
+        def is_valid_candidate(val):
+            if pd.isna(val): return False
+            return str(val).strip() in candidate_names
+
+        real_assignee = assignee
+        
+        # Logic: 
+        # If 'assignee' is unique/valid candidate -> keep.
+        # If 'assignee' looks like description (long, spaces, not in candidates) AND 'description' is a valid candidate -> Swap.
+        
+        assignee_is_candidate = is_valid_candidate(assignee)
+        desc_is_candidate = is_valid_candidate(description_val)
+        
+        if not assignee_is_candidate and desc_is_candidate:
+            # Swap detected
+            real_assignee = description_val
+            # (Optional) We could treat the old assignee as description, but logic doesn't use description much.
+        
+        assignee = real_assignee # Use resolved value
         
         effort = 0.0
         if pd.notna(effort_val):

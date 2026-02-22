@@ -831,6 +831,16 @@ class TaskFamiliesOverlay(QDialog):
         self.list_assigned.setWordWrap(True)
         self.list_assigned.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
         assigned_layout.addWidget(self.list_assigned)
+        
+        self.btn_remove_missing = QPushButton("Remove Missing Tasks")
+        self.btn_remove_missing.setToolTip("Remove tasks from this group that are not in the current month's tasks list")
+        self.btn_remove_missing.clicked.connect(self.remove_missing_tasks)
+        self.btn_remove_missing.setStyleSheet(
+            f"QPushButton {{ background-color: {COLORS['danger']}; color: white; border-radius: 4px; padding: 4px; font-weight: normal; }}"
+            f"QPushButton:hover {{ background-color: #d17a7a; }}"
+        )
+        assigned_layout.addWidget(self.btn_remove_missing)
+        
         bottom_layout.addWidget(assigned_box, stretch=1)
         
         # C. Transfer Buttons (Moved here, right of Assigned)
@@ -919,6 +929,8 @@ class TaskFamiliesOverlay(QDialog):
                 for t in grp.get("tasks", []):
                     self.all_tasks.add(t)
         
+        self.known_active_tasks = set()
+        
         # Load additional known tasks from processed/tasks.json
         tasks_path = DATA_DIR / "processed" / "tasks.json"
         if tasks_path.exists():
@@ -928,6 +940,7 @@ class TaskFamiliesOverlay(QDialog):
                     for t in tasks_data:
                         if "name" in t:
                             self.all_tasks.add(t["name"])
+                            self.known_active_tasks.add(t["name"])
             except Exception as e:
                 print(f"Error loading tasks.json in Families Overlay: {e}")
         
@@ -1006,6 +1019,7 @@ class TaskFamiliesOverlay(QDialog):
         self.list_assigned.setEnabled(enabled)
         self.btn_add_task.setEnabled(enabled)
         self.btn_remove_task.setEnabled(enabled)
+        self.btn_remove_missing.setEnabled(enabled)
         # props_widget is now in middle layout, not right_splitter
         self.props_widget.setEnabled(enabled)
         
@@ -1014,7 +1028,12 @@ class TaskFamiliesOverlay(QDialog):
             self.edit_name.clear()
             # Reset avail to all tasks when nothing selected
             self.list_avail.clear()
-            self.list_avail.addItems(sorted(list(self.all_tasks)))
+            for t in sorted(list(self.all_tasks)):
+                item = QListWidgetItem(t)
+                if hasattr(self, 'known_active_tasks') and t not in self.known_active_tasks:
+                    item.setForeground(QColor(COLORS["danger"]))
+                    item.setToolTip("Task not found in the current month's tasks list")
+                self.list_avail.addItem(item)
 
     def load_group_to_ui(self, group_data):
         self.block_signals(True)
@@ -1027,11 +1046,20 @@ class TaskFamiliesOverlay(QDialog):
         
         # Assigned
         for t in group_data.get("tasks", []):
-            self.list_assigned.addItem(t)
+            item = QListWidgetItem(t)
+            if hasattr(self, 'known_active_tasks') and t not in self.known_active_tasks:
+                item.setForeground(QColor(COLORS["danger"]))
+                item.setToolTip("Task not found in the current month's tasks list")
+            self.list_assigned.addItem(item)
             
         # Available (All - Assigned)
         sorted_avail = sorted(list(self.all_tasks - g_tasks))
-        self.list_avail.addItems(sorted_avail)
+        for t in sorted_avail:
+            item = QListWidgetItem(t)
+            if hasattr(self, 'known_active_tasks') and t not in self.known_active_tasks:
+                item.setForeground(QColor(COLORS["danger"]))
+                item.setToolTip("Task not found in the current month's tasks list")
+            self.list_avail.addItem(item)
         
         # 2. Props
         self.edit_name.setText(group_data.get("name", ""))
@@ -1095,6 +1123,18 @@ class TaskFamiliesOverlay(QDialog):
                 current_tasks.remove(t_name)
                 
         self.load_group_to_ui(self.current_group_ref)
+
+    def remove_missing_tasks(self):
+        if not self.current_group_ref: return
+        current_tasks = self.current_group_ref.get("tasks", [])
+        
+        # Remove tasks that are not in known_active_tasks
+        tasks_to_remove = [t for t in current_tasks if t not in self.known_active_tasks]
+        
+        if tasks_to_remove:
+            for t in tasks_to_remove:
+                current_tasks.remove(t)
+            self.load_group_to_ui(self.current_group_ref)
 
     def save_name(self):
         if self.current_group_ref:
