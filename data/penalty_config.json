@@ -19,7 +19,7 @@
         "year": 2026
     },
     "penalty_ratio": 10,
-    "effort_threshold": 14.0,
+    "effort_threshold": 10.0,
     "ladder": [
         "Unassigned Group",
         "Underworked Team Member (< Threshold)",

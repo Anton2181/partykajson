@@ -63,7 +63,7 @@ def run_solver(source_prefix=None):
     # Callback wrapper to save results live
     def on_solution_found(printer):
         assignments, penalties = solver.extract_solution(printer)
-        save_results(assignments, penalties, results_dir, source_prefix, groups, effort_threshold)
+        save_results(assignments, penalties, results_dir, source_prefix, groups, effort_threshold, team_members)
 
     print("Solving...")
     # Pass callback to solve
@@ -71,9 +71,9 @@ def run_solver(source_prefix=None):
     
     # Final save (redundant if callback ran on last solution, but good for safety)
     if assignments:
-        save_results(assignments, penalties, results_dir, source_prefix, groups, effort_threshold)
+        save_results(assignments, penalties, results_dir, source_prefix, groups, effort_threshold, team_members)
 
-def save_results(assignments, penalties, results_dir, source_prefix, groups, effort_threshold=8.0):
+def save_results(assignments, penalties, results_dir, source_prefix, groups, effort_threshold=8.0, team_members=None):
     # Sort penalties: Cost (Desc) -> Rule (Asc)
     penalties.sort(key=lambda x: (-x['cost'], x['rule']))
 
@@ -95,7 +95,7 @@ def save_results(assignments, penalties, results_dir, source_prefix, groups, eff
 
     # Generate Effort Chart
     chart_path = results_dir / f"{source_prefix}_effort_chart.png"
-    generate_effort_chart(assignments, groups, chart_path, effort_threshold)
+    generate_effort_chart(assignments, groups, chart_path, effort_threshold, team_members=team_members)
     # print(f"Effort chart saved to {chart_path}")
 
 def save_person_report(assignments, penalties, groups, output_path):
@@ -158,7 +158,7 @@ def save_person_report(assignments, penalties, groups, output_path):
     with open(output_path, 'w', encoding='utf-8') as f:
         json.dump(person_data, f, indent=4, ensure_ascii=False)
 
-def generate_effort_chart(assignments, groups, output_path, effort_threshold=8.0, args=None):
+def generate_effort_chart(assignments, groups, output_path, effort_threshold=8.0, args=None, team_members=None):
     # 1. Map Group ID -> Effort and Original Assignee
     # groups contains the INPUT state
     group_map = {g['id']: g for g in groups}
@@ -196,6 +196,9 @@ def generate_effort_chart(assignments, groups, output_path, effort_threshold=8.0
     
     # Track all people encountered
     all_people = set()
+    if team_members:
+        for t in team_members:
+            all_people.add(t['name'])
 
     for g_id, details in assignments.items():
         person = details.get('assignee')
