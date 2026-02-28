@@ -2304,6 +2304,7 @@ class PartykaSolverApp(QMainWindow):
         self.log_output.clear()
         
         self.solve_start_time = None
+        self.last_effort_mtime = 0
         # Timer will be started in update_graph upon first data
         # self.timer.start(50) 
         
@@ -2373,6 +2374,17 @@ class PartykaSolverApp(QMainWindow):
         except Exception:
             # File might be half-written or locked; just skip this tick
             pass
+            
+        # --- Update Effort Chart ---
+        chart_path = RESULTS_DIR / f"{prefix}_effort_chart.svg"
+        if chart_path.exists():
+            try:
+                mtime = os.path.getmtime(chart_path)
+                if mtime > getattr(self, 'last_effort_mtime', 0):
+                    self.last_effort_mtime = mtime
+                    self.effort_svg_widget.load(str(chart_path))
+            except Exception:
+                pass
 
     def _update_live_penalty_graph(self, assignments, penalties):
         import numpy as np
