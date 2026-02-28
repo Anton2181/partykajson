@@ -111,7 +111,9 @@
                     "Registration Intermediate Bridge Course Wednesday",
                     "Wednesday Food Supply"
                 ],
-                "PriorityAssignees": [],
+                "PriorityAssignees": [
+                    "Sylwia Woźniak"
+                ],
                 "leader-group-count": 1,
                 "follower-group-count": 1,
                 "any-group-count": 0
@@ -553,6 +555,24 @@
                 ],
                 "PriorityAssignees": [],
                 "leader-group-count": 1,
+                "follower-group-count": 0,
+                "any-group-count": 1
+            }
+        ]
+    },
+    {
+        "name": "Social Media Manager",
+        "groups": [
+            {
+                "name": "Social Media Manager",
+                "tasks": [
+                    "Weekly Social Media Posts"
+                ],
+                "exclusive": [],
+                "PriorityAssignees": [
+                    "Żaneta Bilińska"
+                ],
+                "leader-group-count": 0,
                 "follower-group-count": 0,
                 "any-group-count": 1
             }

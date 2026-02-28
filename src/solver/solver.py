@@ -109,11 +109,24 @@ class SATSolver:
                             weeks_details.append(f"W{item['week']}: {count_val} days ({c_val} cost)")
                     
                     if total_cost > 0:
+                        # Extract all group IDs from the penalized weeks
+                        penalty_groups = []
+                        for item in self.debug_vars[person]['multi_weekday']:
+                            c_val = provider.Value(item['cost_var'])
+                            if c_val > 0:
+                                for d_key, w_var, g_ids in item['day_vars']:
+                                    if provider.Value(w_var) == 1:
+                                        # Only add groups the person was actually assigned to on this day
+                                        for gid in g_ids:
+                                            if (gid, person) in self.assignments and provider.Value(self.assignments[(gid, person)]) == 1:
+                                                penalty_groups.append(gid)
+
                         incurred_penalties.append({
                             "person_name": person,
                             "rule": "Multi-Day Weekdays (e.g. Tue+Wed)",
                             "cost": total_cost,
-                            "details": f"Geometric Penalty: " + ", ".join(weeks_details)
+                            "details": f"Geometric Penalty: " + ", ".join(weeks_details),
+                            "groups": penalty_groups
                         })
                 
                 # Multi-Day General
@@ -147,11 +160,18 @@ class SATSolver:
                 if 'cooldown' in self.debug_vars[person]:
                     for item in self.debug_vars[person]['cooldown']:
                         if provider.Value(item['var']) == 1:
+                            # Filter down the list of potential groups to just the ones they were assigned
+                            active_groups = []
+                            for gid in item['groups']:
+                                if (gid, person) in self.assignments and provider.Value(self.assignments[(gid, person)]) == 1:
+                                    active_groups.append(gid)
+                                    
                             incurred_penalties.append({
                                 "person_name": person,
                                 "rule": "Cooldown (Adjacent Weeks / Geometric Streak)",
                                 "cost": item['cost'],
-                                "details": item['details']
+                                "details": item['details'],
+                                "groups": active_groups
                             })
 
                 # Intra-Cooldowns
@@ -162,7 +182,8 @@ class SATSolver:
                                 "person_name": person,
                                 "rule": "Intra-Week Cooldown (Same Week)",
                                 "cost": P_INTRA_COOLDOWN,
-                                "details": item['details']
+                                "details": item['details'],
+                                "groups": item['groups']
                             })
                     
                 # Teaching/Assisting Preference
@@ -832,7 +853,8 @@ class SATSolver:
                                  if 'intra_cooldown' not in self.debug_vars[person]: self.debug_vars[person]['intra_cooldown'] = []
                                  self.debug_vars[person]['intra_cooldown'].append({
                                      'var': penalty_var,
-                                     'details': f" Intra-week: {group['name']} & {self.group_map[t_id]['name']}"
+                                     'details': f" Intra-week: {group['name']} & {self.group_map[t_id]['name']}",
+                                     'groups': [g_id, t_id]
                                  })
 
         # General Cooldowns (Adjacent Weeks) -> Algebraic weekly approach
@@ -941,10 +963,20 @@ class SATSolver:
                             if L == 2:
                                 details = f"{fam} Cooldown: {chain_str}"
                             
+                            # Gather group ids for the edges. We connect all weeks sequentially.
+                            # We can just put all possible groups in those weeks for this family.
+                            streak_group_urls = []
+                            for k in range(L):
+                                w = weeks[i+k]
+                                for gid in family_week_groups[(fam, w)]:
+                                    if (gid, person) in self.assignments:
+                                        streak_group_urls.append(gid)
+
                             self.debug_vars[person]['cooldown'].append({
                                 'var': penalty_var,
                                 'cost': extra_cost,
-                                'details': details
+                                'details': details,
+                                'groups': streak_group_urls
                             })
 
         for person in all_persons:
@@ -1022,8 +1054,8 @@ class SATSolver:
                              week_str = day_key.split('_')[0].replace('G', '')
                              if week_str not in weekdays_by_week:
                                  weekdays_by_week[week_str] = []
-                             # Store (day_key, worked_var) to check for forced assignments later
-                             weekdays_by_week[week_str].append((day_key, worked_var))
+                             # Store (day_key, worked_var, g_ids) to check for forced assignments later
+                             weekdays_by_week[week_str].append((day_key, worked_var, g_ids))
                          elif d_num == 7:
                              sunday_worked_vars.append(worked_var)
                      except:
@@ -1033,8 +1065,8 @@ class SATSolver:
                      self.debug_vars[person]['multi_weekday'] = []
                      
                      for w_str, days_list in weekdays_by_week.items():
-                         # days_list is list of (day_key, worked_var)
-                         vars_list = [v for k, v in days_list]
+                         # days_list is list of (day_key, worked_var, g_ids)
+                         vars_list = [v for k, v, gids in days_list]
                          
                          if len(vars_list) >= 2: 
                              # Geometric Cascading Penalty: 
@@ -1064,7 +1096,7 @@ class SATSolver:
                              # Pure Auto Day = Active Day AND NOT Forced Day
                              trigger_vars = []
                              
-                             for d_key, w_var in days_list:
+                             for d_key, w_var, unused_gids in days_list:
                                  # Identify "Manual-Like" assignments on this day
                                  # "Manual-Like" = Explicit OR Priority OR Single-Candidate
                                  manual_assignment_vars = []
@@ -1131,7 +1163,8 @@ class SATSolver:
                              self.debug_vars[person]['multi_weekday'].append({
                                  'week': w_str,
                                  'count_var': count_var,
-                                 'cost_var': final_cost_var
+                                 'cost_var': final_cost_var,
+                                 'day_vars': days_list # Passes [(day_key, var, gids)]
                              })
                      
                      # If no weeks had potential (len < 2), list remains empty.

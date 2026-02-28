@@ -123,5 +123,10 @@
         "name": "Paweł Woźnicki",
         "role": "leader",
         "both": false
+    },
+    {
+        "name": "Żaneta Bilińska",
+        "role": "follower",
+        "both": false
     }
 ]

@@ -1931,7 +1931,95 @@ class PartykaSolverApp(QMainWindow):
         graph_layout.addWidget(self.plot_widget)
         self.tabs.addTab(self.tab_graph, "Solver Progress")
         
-        # TAB 2: Effort Chart (SVG)
+        # TAB 2: Live Penalty Graph (NetworkX-style)
+        self.tab_network = QWidget()
+        network_layout = QHBoxLayout(self.tab_network)
+        
+        splitter = QSplitter(Qt.Orientation.Horizontal)
+        network_layout.addWidget(splitter)
+        
+        # We will use PlotWidget + GraphItem
+        self.network_plot = pg.PlotWidget()
+        self.network_plot.setBackground(COLORS['chart_bg'])
+        self.network_plot.setTitle("Live Penalty Graph", color=COLORS['text_primary'], size="12pt")
+        self.network_plot.hideAxis('bottom')
+        self.network_plot.hideAxis('left')
+        self.network_plot.setMouseEnabled(x=True, y=True) # Allow pan/zoom
+
+        self.graph_item = pg.GraphItem()
+        self.network_plot.addItem(self.graph_item)
+        
+        # Tooltip for Graph
+        self.graph_tooltip = pg.TextItem("", anchor=(0, 1), color='w', fill=pg.mkBrush(40, 40, 40, 200))
+        self.network_plot.addItem(self.graph_tooltip)
+        self.graph_tooltip.hide()
+        
+        self.network_plot.scene().sigMouseMoved.connect(self.on_graph_mouse_moved)
+        
+        # Enable clicking on nodes to filter
+        self.selected_person = None
+        self.graph_item.scatter.sigClicked.connect(self.on_graph_clicked)
+        
+        self.graph_node_pos = None
+        self.graph_adj = None
+        self.graph_nodes_info = {}
+        self.graph_edges_info = {}
+        self.graph_edges_person = {}
+        self.network_plot.scene().sigMouseClicked.connect(self.on_graph_scene_clicked)
+        self.last_assignments = None
+        self.last_penalties = None
+        
+        self.legend_people = set()
+        
+        splitter.addWidget(self.network_plot)
+        
+        # Legend Widget
+        self.legend_widget = QWidget()
+        legend_layout = QVBoxLayout(self.legend_widget)
+        legend_layout.setContentsMargins(0, 0, 0, 0)
+        
+        lbl = QLabel("Legend & Filters")
+        lbl.setStyleSheet(f"color: {COLORS['text_primary']}; font-weight: bold;")
+        legend_layout.addWidget(lbl)
+        
+        self.legend_list = QListWidget()
+        self.legend_list.setStyleSheet(f"background-color: {COLORS['bg']}; color: {COLORS['text_primary']}; border: none;")
+        self.legend_list.itemClicked.connect(self.on_legend_clicked)
+        legend_layout.addWidget(self.legend_list)
+        
+        btn_clear = QPushButton("Clear Filter")
+        btn_clear.clicked.connect(self.clear_graph_filter)
+        legend_layout.addWidget(btn_clear)
+        
+        splitter.addWidget(self.legend_widget)
+        splitter.setSizes([800, 200])
+        
+        self.tabs.addTab(self.tab_network, "Penalty Graph")
+        
+        # Store node index lookup by group ID for the stable grid
+        self.node_positions = {} # id -> (x, y)
+        self.next_node_index = 0
+        self.node_indices = {} # id -> int
+        
+        # Helper to hash person into a distinct color:
+        def get_color_for_person(name):
+            if not name: return pg.mkBrush(100, 100, 100, 200)
+            # Simple hash
+            h = hash(name)
+            # Pseudo-random but deterministic RGB
+            r = (h & 0xFF0000) >> 16
+            g = (h & 0x00FF00) >> 8
+            b = h & 0x0000FF
+            
+            # Ensure not too dark
+            r = min(255, r + 50)
+            g = min(255, g + 50)
+            b = min(255, b + 50)
+            return pg.mkBrush(r, g, b, 200)
+            
+        self.get_color_for_person = get_color_for_person
+
+        # TAB 3: Effort Chart (SVG)
         self.tab_effort = QWidget()
         self.effort_layout = QVBoxLayout(self.tab_effort)
         
@@ -2262,6 +2350,340 @@ class PartykaSolverApp(QMainWindow):
         self.pens.append(data['penalties'])
         self.curve_obj.setData(self.times, self.objs)
         self.curve_pen.setData(self.times, self.pens)
+        
+        # --- Update Penalty Graph ---
+        # Polling the JSON file since we know it's saved with every solution.
+        month = self.month_combo.currentText().lower()
+        year = self.year_combo.currentText()
+        prefix = f"{month}_{year}"
+        
+        assign_path = RESULTS_DIR / f"{prefix}_assignments.json"
+        penalties_path = RESULTS_DIR / f"{prefix}_penalties.json"
+        
+        try:
+            if assign_path.exists() and penalties_path.exists():
+                with open(assign_path, 'r', encoding='utf-8') as f:
+                    assignments_data = json.load(f)
+                with open(penalties_path, 'r', encoding='utf-8') as f:
+                    penalties_data = json.load(f)
+                    
+                self.last_assignments = assignments_data
+                self.last_penalties = penalties_data
+                self._update_live_penalty_graph(assignments_data, penalties_data)
+        except Exception:
+            # File might be half-written or locked; just skip this tick
+            pass
+
+    def _update_live_penalty_graph(self, assignments, penalties):
+        import numpy as np
+        
+        # Collect all assignees for legend
+        current_people = set()
+        for gid, data in assignments.items():
+            if data['assignee']:
+                current_people.add(data['assignee'])
+        for p in penalties:
+            if p.get('person_name'):
+                current_people.add(p.get('person_name'))
+                
+        # Rebuild legend if changed
+        if current_people != self.legend_people:
+            self.legend_people = current_people
+            self.legend_list.clear()
+            for person in sorted(list(current_people)):
+                item = QListWidgetItem(person)
+                item.setData(Qt.ItemDataRole.UserRole, person)
+                
+                # Create a small color icon
+                color = self.get_color_for_person(person).color()
+                pixmap = QPixmap(16, 16)
+                pixmap.fill(Qt.GlobalColor.transparent)
+                painter = QPainter(pixmap)
+                painter.setBrush(color)
+                painter.setPen(Qt.PenStyle.NoPen)
+                painter.drawEllipse(2, 2, 12, 12)
+                painter.end()
+                
+                item.setIcon(QIcon(pixmap))
+                self.legend_list.addItem(item)
+                
+        # Re-apply selection state to visually match
+        for i in range(self.legend_list.count()):
+            item = self.legend_list.item(i)
+            if item.data(Qt.ItemDataRole.UserRole) == self.selected_person:
+                item.setSelected(True)
+            else:
+                item.setSelected(False)
+        
+        # 1. Gather all nodes (assigned groups + penalized unassigned groups)
+        active_nodes = set()
+        for gid, data in assignments.items():
+            if data['assignee'] is not None:
+                active_nodes.add(gid)
+                
+        # 2. Collect edges from penalties
+        edges = []
+        edge_colors = []
+        edge_widths = []
+        edge_penalties = []
+        
+        for p in penalties:
+            groups = p.get('groups', [])
+            if not groups or len(groups) < 2:
+                continue
+                
+            cost = p.get('cost', 1)
+            # Logarithmic mapping: 1->1, 10->2, 100->3, 1000->4
+            import math
+            # Cap width so huge geometric costs don't create giant circle line caps
+            width = min(6.0, max(1.0, math.log10(cost + 1) / 1.5))
+            
+            # Edges between sequential groups in the list
+            for i in range(len(groups) - 1):
+                g1, g2 = groups[i], groups[i+1]
+                if g1 == g2:
+                    continue  # Ignore self-loops to prevent giant circle/square rendering artifact
+                    
+                active_nodes.add(g1)
+                active_nodes.add(g2)
+                
+                edges.append((g1, g2))
+                edge_widths.append(width)
+                edge_penalties.append(p)
+                
+                # Color by assignee of the rule (if person-based)
+                person = p.get('person_name', None)
+                color = self.get_color_for_person(person)
+                # Make lines slightly more transparent than nodes
+                color.setColor(QColor(color.color().red(), color.color().green(), color.color().blue(), 150))
+                edge_colors.append(color.color())
+
+        # If no nodes, clear and return
+        if not active_nodes:
+            self.graph_item.setData()
+            return
+            
+        # 3. Finalize Nodes & Generate Static Positions
+        nodes_list = list(active_nodes)
+        node_indices = {gid: i for i, gid in enumerate(nodes_list)}
+        
+        pos = np.zeros((len(nodes_list), 2))
+        node_brushes = []
+        
+        for i, gid in enumerate(nodes_list):
+            # Try to infer X/Y from Group ID: e.g. G15_3_3_1 -> (Week 3, Day 3)
+            # Default to scatter if format is unknown
+            parts = gid.split('_')
+            x, y = i % 10, i // 10  # Fallback grid
+            
+            try:
+                if len(parts) >= 3:
+                     week = int(parts[0].replace('G', ''))
+                     day = int(parts[1])
+                     # Base position on week and day
+                     x = week * 7 + day
+                     # Stable string hash instead of randomized python hash
+                     y = (sum(ord(c) for c in parts[2]) * 17) % 20
+            except Exception:
+                pass
+                
+            # If we already placed this node before, reuse exactly the same position to stop jitter
+            if gid in self.node_positions:
+                pos[i] = self.node_positions[gid]
+            else:
+                # Add deterministic tiny jitter to prevent identical coordinates becoming weird squares
+                jitter_x = (sum(ord(c) for c in gid) % 100) / 1000.0
+                jitter_y = ((sum(ord(c) for c in gid) // 100) % 100) / 1000.0
+                pos[i] = [x + jitter_x, y + jitter_y]
+                self.node_positions[gid] = pos[i]
+                
+            # Node color
+            assignee = assignments.get(gid, {}).get('assignee')
+            group_name = assignments.get(gid, {}).get('group_name', gid)
+            desc = f"Group: {group_name}\nAssignee: {assignee if assignee else 'Unassigned'}"
+            self.graph_nodes_info[i] = desc
+            
+            brush = self.get_color_for_person(assignee)
+            if self.selected_person is not None and assignee != self.selected_person:
+                # Fade out unselected
+                orig = brush.color()
+                brush.setColor(QColor(orig.red(), orig.green(), orig.blue(), 40))
+                
+            node_brushes.append(brush)
+            
+        # 4. Map edges to indices
+        adj_list = []
+        final_edge_pens = []
+        self.graph_edges_info = {}
+        for j, (g1, g2) in enumerate(edges):
+            if g1 in node_indices and g2 in node_indices:
+                idx1 = node_indices[g1]
+                idx2 = node_indices[g2]
+                adj_list.append([idx1, idx2])
+                c = edge_colors[j]
+                
+                # Check fading
+                edge_a = 150
+                p = edge_penalties[j]
+                if self.selected_person is not None and p.get('person_name') != self.selected_person:
+                    edge_a = 20
+                    
+                final_edge_pens.append((c.red(), c.green(), c.blue(), edge_a, edge_widths[j]))
+                
+                edge_idx = len(adj_list) - 1
+                details = str(p.get('details', '')).replace(', ', ',\n')
+                self.graph_edges_info[edge_idx] = f"Rule: {p.get('rule')}\nCost: {p.get('cost')}\nPerson: {p.get('person_name')}\n{details}"
+                self.graph_edges_person[edge_idx] = p.get('person_name')
+
+        adj_array = np.array(adj_list, dtype=int) if adj_list else np.empty((0, 2), dtype=int)
+        
+        if final_edge_pens:
+            pen_array = np.array(final_edge_pens, dtype=[('red', np.ubyte), ('green', np.ubyte), ('blue', np.ubyte), ('alpha', np.ubyte), ('width', float)])
+        else:
+            pen_array = None
+        
+        self.graph_node_pos = pos
+        self.graph_adj = adj_array
+        
+        # Pass node indices info into data so click events can read it
+        data_list = [{'assignee': assignments.get(gid, {}).get('assignee')} for gid in nodes_list]
+        
+        self.graph_item.setData(pos=pos, adj=adj_array, size=15, 
+                                symbolBrush=node_brushes, symbolPen='w', pen=pen_array, data=data_list)
+
+    def on_graph_clicked(self, plot, points):
+        if len(points) == 0: return
+        
+        pt = points[0]
+        data = pt.data()
+        if not data: return
+        
+        assignee = data.get('assignee')
+        
+        # Toggle selection
+        if self.selected_person == assignee and assignee is not None:
+            self.selected_person = None  # Clear
+        else:
+            self.selected_person = assignee
+            
+        # Redraw
+        if self.last_assignments and self.last_penalties:
+            self._update_live_penalty_graph(self.last_assignments, self.last_penalties)
+
+    def on_legend_clicked(self, item):
+        person = item.data(Qt.ItemDataRole.UserRole)
+        # Toggle selection
+        if self.selected_person == person:
+            self.selected_person = None
+            self.legend_list.clearSelection()
+        else:
+            self.selected_person = person
+            
+        if self.last_assignments and self.last_penalties:
+            self._update_live_penalty_graph(self.last_assignments, self.last_penalties)
+            
+    def clear_graph_filter(self):
+        self.selected_person = None
+        self.legend_list.clearSelection()
+        if self.last_assignments and self.last_penalties:
+            self._update_live_penalty_graph(self.last_assignments, self.last_penalties)
+
+    def on_graph_scene_clicked(self, ev):
+        if self.graph_node_pos is None or len(self.graph_node_pos) == 0:
+            return
+            
+        import numpy as np
+        try:
+            mousePoint = self.network_plot.plotItem.vb.mapSceneToView(ev.scenePos())
+        except Exception:
+            return
+            
+        mx, my = mousePoint.x(), mousePoint.y()
+        
+        # Check nodes distance first. If node clicked, let ScatterPlotItem (on_graph_clicked) handle it
+        dists = np.sqrt((self.graph_node_pos[:,0] - mx)**2 + (self.graph_node_pos[:,1] - my)**2)
+        min_idx = np.argmin(dists)
+        if dists[min_idx] < 0.3:
+            return
+            
+        # Check edges distance
+        if self.graph_adj is not None and len(self.graph_adj) > 0:
+            for i, (idx1, idx2) in enumerate(self.graph_adj):
+                p1 = self.graph_node_pos[idx1]
+                p2 = self.graph_node_pos[idx2]
+                
+                l2 = (p1[0] - p2[0])**2 + (p1[1] - p2[1])**2
+                if l2 == 0: continue
+                
+                t = max(0, min(1, ((mx - p1[0]) * (p2[0] - p1[0]) + (my - p1[1]) * (p2[1] - p1[1])) / l2))
+                proj_x = p1[0] + t * (p2[0] - p1[0])
+                proj_y = p1[1] + t * (p2[1] - p1[1])
+                
+                dist = np.sqrt((mx - proj_x)**2 + (my - proj_y)**2)
+                if dist < 0.2:
+                    person = self.graph_edges_person.get(i)
+                    if self.selected_person == person and person is not None:
+                        self.selected_person = None
+                        self.legend_list.clearSelection()
+                    else:
+                        self.selected_person = person
+                        
+                    if self.last_assignments and self.last_penalties:
+                        self._update_live_penalty_graph(self.last_assignments, self.last_penalties)
+                    return
+
+    def on_graph_mouse_moved(self, pos):
+        if self.graph_node_pos is None or len(self.graph_node_pos) == 0:
+            self.graph_tooltip.hide()
+            return
+            
+        # Map scene pos to view pos
+        import numpy as np
+        try:
+            mousePoint = self.network_plot.plotItem.vb.mapSceneToView(pos)
+        except Exception:
+            return
+            
+        mx, my = mousePoint.x(), mousePoint.y()
+        
+        # Boundary awareness
+        view_box = self.network_plot.plotItem.vb
+        view_rect = view_box.viewRect()
+        
+        ax = 1 if mx > view_rect.center().x() else 0
+        ay = 0 if my > view_rect.center().y() else 1 # 0=top, 1=bottom
+        self.graph_tooltip.setAnchor((ax, ay))
+        
+        # Check nodes distance
+        dists = np.sqrt((self.graph_node_pos[:,0] - mx)**2 + (self.graph_node_pos[:,1] - my)**2)
+        min_idx = np.argmin(dists)
+        if dists[min_idx] < 0.3:
+            self.graph_tooltip.setText(self.graph_nodes_info.get(min_idx, ""))
+            self.graph_tooltip.setPos(self.graph_node_pos[min_idx][0], self.graph_node_pos[min_idx][1])
+            self.graph_tooltip.show()
+            return
+            
+        # Check edges distance
+        if self.graph_adj is not None and len(self.graph_adj) > 0:
+            for i, (idx1, idx2) in enumerate(self.graph_adj):
+                p1 = self.graph_node_pos[idx1]
+                p2 = self.graph_node_pos[idx2]
+                
+                l2 = (p1[0] - p2[0])**2 + (p1[1] - p2[1])**2
+                if l2 == 0: continue
+                
+                t = max(0, min(1, ((mx - p1[0]) * (p2[0] - p1[0]) + (my - p1[1]) * (p2[1] - p1[1])) / l2))
+                proj_x = p1[0] + t * (p2[0] - p1[0])
+                proj_y = p1[1] + t * (p2[1] - p1[1])
+                
+                dist = np.sqrt((mx - proj_x)**2 + (my - proj_y)**2)
+                if dist < 0.2:
+                    self.graph_tooltip.setText(self.graph_edges_info.get(i, ""))
+                    self.graph_tooltip.setPos(mx, my)
+                    self.graph_tooltip.show()
+                    return
+                    
+        self.graph_tooltip.hide()
 
     def update_live_time(self):
         if not self.solve_start_time:
