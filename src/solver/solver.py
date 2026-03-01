@@ -368,6 +368,7 @@ class SATSolver:
             ladder_raw = config.get('ladder', [])
             self.disabled_rules = set(config.get('disabled_rules', []))
             self.preferred_pairs = config.get('preferred_pairs', [])
+            self.prohibited_pairs = config.get('prohibited_pairs', [])
             self.time_limit = config.get('time_limit_seconds', 30.0)
             self.effort_threshold = config.get('effort_threshold', 8.0)
             self.penalty_ratio = config.get('penalty_ratio', 10)
@@ -382,6 +383,7 @@ class SATSolver:
                 ladder_raw = t['ladder']
                 self.disabled_rules = set(t.get('disabled_rules', []))
                 self.preferred_pairs = t.get('preferred_pairs', [])
+                self.prohibited_pairs = t.get('prohibited_pairs', [])
                 self.time_limit = t.get('time_limit_seconds', 30.0)
                 self.effort_threshold = t.get('effort_threshold', 8.0)
                 self.penalty_ratio = t.get('penalty_ratio', 10)
@@ -1312,6 +1314,49 @@ class SATSolver:
                     # self.debug_vars[p1_name][f'split_{p2_name}'] = split_var
 
         self.model.Minimize(sum(objective_terms))
+
+        # --- Prohibited Pairs Constraints ---
+        # Goal: If prohibited pair members are assigned to SAME Logical Group (Name, Week, Day),
+        # the solver must absolutely forbid this state (Hard Constraint).
+        # We reuse the logical_groups dict calculated above if available, else recalculate.
+        if self.prohibited_pairs:
+            logical_groups = {}
+            for g in self.groups:
+                key = (g['name'], g['week'], g['day'])
+                if key not in logical_groups:
+                    logical_groups[key] = []
+                logical_groups[key].append(g['id'])
+                
+            for p1_name, p2_name in self.prohibited_pairs:
+                if p1_name not in self.member_map or p2_name not in self.member_map:
+                    print(f"Warning: Prohibited pair [{p1_name}, {p2_name}] contains unknown members.")
+                    continue
+                    
+                for key, g_ids in logical_groups.items():
+                    p1_vars = []
+                    p2_vars = []
+                    
+                    for gid in g_ids:
+                        if (gid, p1_name) in self.assignments:
+                            p1_vars.append(self.assignments[(gid, p1_name)])
+                        if (gid, p2_name) in self.assignments:
+                            p2_vars.append(self.assignments[(gid, p2_name)])
+                            
+                    if not p1_vars or not p2_vars:
+                        continue
+                        
+                    # Create presence trackers for this precise logical group
+                    p1_present = self.model.NewBoolVar(f"proh_{p1_name}_{key}")
+                    p2_present = self.model.NewBoolVar(f"proh_{p2_name}_{key}")
+                    
+                    self.model.AddBoolOr(p1_vars).OnlyEnforceIf(p1_present)
+                    self.model.AddBoolAnd([v.Not() for v in p1_vars]).OnlyEnforceIf(p1_present.Not())
+                    
+                    self.model.AddBoolOr(p2_vars).OnlyEnforceIf(p2_present)
+                    self.model.AddBoolAnd([v.Not() for v in p2_vars]).OnlyEnforceIf(p2_present.Not())
+                    
+                    # Core constraint: if p1 is present, p2 CANNOT be present.
+                    self.model.AddImplication(p1_present, p2_present.Not())
 
         # 5. Solve
         solver = cp_model.CpSolver()

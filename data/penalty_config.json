@@ -39,6 +39,16 @@
         [
             "Antoni Domanowski",
             "Nina Andrzejczyk"
+        ],
+        [
+            "Sylwia Woźniak",
+            "Anna Kolomenkina"
+        ]
+    ],
+    "prohibited_pairs": [
+        [
+            "Sylwia Woźniak",
+            "Marius Latinis"
         ]
     ]
 }

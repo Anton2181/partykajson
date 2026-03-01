@@ -1299,6 +1299,7 @@ class TeamMemberOverlay(QDialog):
         
         # Load local copy of preferred pairs to edit (list of lists)
         self.preferred_pairs = list(self.config_ref.get("preferred_pairs", []))
+        self.prohibited_pairs = list(self.config_ref.get("prohibited_pairs", []))
         
         self.setup_ui()
         self.load_data()
@@ -1316,10 +1317,10 @@ class TeamMemberOverlay(QDialog):
         self.setup_roles_tab()
         self.tabs.addTab(self.tab_roles, "Roles & Attributes")
         
-        # --- TAB 2: Preferred Pairs ---
+        # --- TAB 2: Pairs Configuration ---
         self.tab_pairs = QWidget()
         self.setup_pairs_tab()
-        self.tabs.addTab(self.tab_pairs, "Preferred Pairs")
+        self.tabs.addTab(self.tab_pairs, "Pairs Configuration")
         
         # Buttons
         bottom_box = QHBoxLayout()
@@ -1401,40 +1402,61 @@ class TeamMemberOverlay(QDialog):
         layout.addWidget(splitter)
 
     def setup_pairs_tab(self):
-        layout = QVBoxLayout(self.tab_pairs)
-        layout.setSpacing(10)
+        layout = QHBoxLayout(self.tab_pairs)
+        layout.setSpacing(20)
         
-        # List of Pairs
-        layout.addWidget(QLabel("Existing Preferred Pairs:"))
+        # --- Left Col: Preferred Pairs ---
+        pref_col = QVBoxLayout()
+        pref_col.addWidget(QLabel("Existing Preferred Pairs:"))
         self.list_pairs = QListWidget()
-        layout.addWidget(self.list_pairs)
+        pref_col.addWidget(self.list_pairs)
         
-        # Delete Button
-        btn_del_pair = QPushButton("Remove Selected Pair")
+        btn_del_pair = QPushButton("Remove Selected Preferred Pair")
         btn_del_pair.clicked.connect(self.remove_pair)
-        layout.addWidget(btn_del_pair)
+        pref_col.addWidget(btn_del_pair)
         
-        layout.addWidget(QLabel("Add New Pair:"))
-        
-        # Add Form
+        pref_col.addWidget(QLabel("Add New Preferred Pair:"))
         add_box = QGroupBox()
         add_layout = QHBoxLayout(add_box)
-        
         self.edit_p1 = QLineEdit()
         self.edit_p1.setPlaceholderText("Person A")
         self.edit_p2 = QLineEdit()
         self.edit_p2.setPlaceholderText("Person B")
-        
         btn_add = QPushButton("Add")
         btn_add.clicked.connect(self.add_pair)
-        
         add_layout.addWidget(self.edit_p1)
         add_layout.addWidget(QLabel("&"))
         add_layout.addWidget(self.edit_p2)
         add_layout.addWidget(btn_add)
+        pref_col.addWidget(add_box)
+        layout.addLayout(pref_col)
         
-        layout.addWidget(add_box)
-        layout.addStretch()
+        # --- Right Col: Prohibited Pairs ---
+        proh_col = QVBoxLayout()
+        proh_col.addWidget(QLabel("Existing Prohibited Pairs:"))
+        self.list_prohibited = QListWidget()
+        self.list_prohibited.setStyleSheet("QListWidget { background-color: #ffe6e6; }")
+        proh_col.addWidget(self.list_prohibited)
+        
+        btn_del_proh = QPushButton("Remove Selected Prohibited Pair")
+        btn_del_proh.clicked.connect(self.remove_prohibited_pair)
+        proh_col.addWidget(btn_del_proh)
+        
+        proh_col.addWidget(QLabel("Add New Prohibited Pair:"))
+        add_box_proh = QGroupBox()
+        add_layout_proh = QHBoxLayout(add_box_proh)
+        self.edit_proh_p1 = QLineEdit()
+        self.edit_proh_p1.setPlaceholderText("Person A")
+        self.edit_proh_p2 = QLineEdit()
+        self.edit_proh_p2.setPlaceholderText("Person B")
+        btn_add_proh = QPushButton("Add")
+        btn_add_proh.clicked.connect(self.add_prohibited_pair)
+        add_layout_proh.addWidget(self.edit_proh_p1)
+        add_layout_proh.addWidget(QLabel("!=="))
+        add_layout_proh.addWidget(self.edit_proh_p2)
+        add_layout_proh.addWidget(btn_add_proh)
+        proh_col.addWidget(add_box_proh)
+        layout.addLayout(proh_col)
 
     def update_completers(self):
         # Called after loading data
@@ -1445,6 +1467,8 @@ class TeamMemberOverlay(QDialog):
         
         self.edit_p1.setCompleter(completer)
         self.edit_p2.setCompleter(completer)
+        self.edit_proh_p1.setCompleter(completer)
+        self.edit_proh_p2.setCompleter(completer)
 
     def populate_pairs_list(self):
         self.list_pairs.clear()
@@ -1453,6 +1477,13 @@ class TeamMemberOverlay(QDialog):
                 item = QListWidgetItem(f"{pair[0]} & {pair[1]}")
                 item.setData(Qt.ItemDataRole.UserRole, pair) # Store actual list
                 self.list_pairs.addItem(item)
+                
+        self.list_prohibited.clear()
+        for pair in self.prohibited_pairs:
+            if len(pair) >= 2:
+                item = QListWidgetItem(f"{pair[0]} !== {pair[1]}")
+                item.setData(Qt.ItemDataRole.UserRole, pair)
+                self.list_prohibited.addItem(item)
 
     def add_pair(self):
         p1 = self.edit_p1.text().strip()
@@ -1489,6 +1520,33 @@ class TeamMemberOverlay(QDialog):
         pair_data = items[0].data(Qt.ItemDataRole.UserRole)
         if pair_data in self.preferred_pairs:
             self.preferred_pairs.remove(pair_data)
+            self.populate_pairs_list()
+            
+    def add_prohibited_pair(self):
+        p1 = self.edit_proh_p1.text().strip()
+        p2 = self.edit_proh_p2.text().strip()
+        
+        if not p1 or not p2 or p1 == p2:
+            return
+            
+        new_pair = [p1, p2]
+        new_set = set(new_pair)
+        for existing in self.prohibited_pairs:
+            if set(existing) == new_set:
+                return # Already exists
+        
+        self.prohibited_pairs.append(new_pair)
+        self.populate_pairs_list()
+        self.edit_proh_p1.clear()
+        self.edit_proh_p2.clear()
+
+    def remove_prohibited_pair(self):
+        items = self.list_prohibited.selectedItems()
+        if not items: return
+        
+        pair_data = items[0].data(Qt.ItemDataRole.UserRole)
+        if pair_data in self.prohibited_pairs:
+            self.prohibited_pairs.remove(pair_data)
             self.populate_pairs_list()
         
     def load_data(self):
@@ -1625,6 +1683,7 @@ class TeamMemberOverlay(QDialog):
         elif current_tab_idx == 1:
             # Tab 1: Preferred Pairs
             self.preferred_pairs = list(DEFAULT_PREFERRED_PAIRS)
+            self.prohibited_pairs = []
             self.populate_pairs_list()
         
     def accept(self):
@@ -1638,9 +1697,10 @@ class TeamMemberOverlay(QDialog):
         except Exception as e:
             print(f"Error saving team: {e}")
 
-        # 2. Save Preferred Pairs to Main Config
+        # 2. Save Preferred & Prohibited Pairs to Main Config
         # self.config_ref is a reference to the main app's config dictionary
         self.config_ref["preferred_pairs"] = self.preferred_pairs
+        self.config_ref["prohibited_pairs"] = self.prohibited_pairs
             
         super().accept()
 
@@ -1686,7 +1746,7 @@ class PartykaSolverApp(QMainWindow):
 
     def save_config(self):
         with open(CONFIG_PATH, 'w', encoding='utf-8') as f:
-            json.dump(self.config, f, indent=4)
+            json.dump(self.config, f, indent=4, ensure_ascii=False)
 
     def setup_ui(self):
         main_widget = QWidget()
