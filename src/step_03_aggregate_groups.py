@@ -582,6 +582,7 @@ def process_groups(tasks_list, task_families, team_members):
                             "task_count": len(tasks_in_group),
                             "repeat_index": group_repeat_counter, 
                             "assignee": assignee,
+                            "unfilled_multiplier": group_def.get("unfilled_multiplier", 1.0),
                             "exclusive_groups": [],
                             "cooldown_groups": [], 
                             "intra_cooldown_groups": [],

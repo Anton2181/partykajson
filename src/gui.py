@@ -47,9 +47,12 @@ class NumericSortItem(QTreeWidgetItem):
             return key1 < key2
 
 try:
-    from src.default_families import DEFAULT_FAMILIES
+    from default_families import DEFAULT_FAMILIES
 except ImportError:
-    DEFAULT_FAMILIES = []
+    try:
+        from src.default_families import DEFAULT_FAMILIES
+    except ImportError:
+        DEFAULT_FAMILIES = []
 
 try:
     from default_team import DEFAULT_TEAM
@@ -69,7 +72,8 @@ DEFAULT_LADDER = [   'Unassigned Group',
     'Preferred Pair',
     'Effort Equalization']
 
-DEFAULT_PREFERRED_PAIRS = [['Antoni Domanowski', 'Nina Andrzejczyk']]
+DEFAULT_PREFERRED_PAIRS = [   ['Antoni Domanowski', 'Nina Andrzejczyk'],
+    ['Sylwia Woźniak', 'Anna Kolomenkina']]
 
 def is_writable(path):
     if not path.exists():
@@ -783,6 +787,16 @@ class TaskFamiliesOverlay(QDialog):
         name_row.addWidget(self.edit_name)
         self.props_layout.addLayout(name_row)
         
+        # Unfilled Penalty Multiplier
+        unf_row = QHBoxLayout()
+        unf_row.addWidget(QLabel("Unfilled Penalty Multiplier:"))
+        self.spin_unfilled_multiplier = QDoubleSpinBox()
+        self.spin_unfilled_multiplier.setRange(0.0, 10.0)
+        self.spin_unfilled_multiplier.setSingleStep(0.1)
+        self.spin_unfilled_multiplier.valueChanged.connect(self.save_props)
+        unf_row.addWidget(self.spin_unfilled_multiplier)
+        self.props_layout.addLayout(unf_row)
+        
         # Counts
         cnt_box = QGroupBox("Role Counts")
         cnt_row = QHBoxLayout(cnt_box)
@@ -826,6 +840,11 @@ class TaskFamiliesOverlay(QDialog):
         # B. Assigned Tasks
         assigned_box = QGroupBox("Group Tasks") # Renamed from "Group Tasks (Chosen)"
         assigned_layout = QVBoxLayout(assigned_box)
+        
+        self.lbl_time_req = QLabel("Time Required: N/A")
+        self.lbl_time_req.setStyleSheet("color: #888; font-style: italic;")
+        assigned_layout.addWidget(self.lbl_time_req)
+        
         self.list_assigned = QListWidget()
         self.list_assigned.setSelectionMode(QAbstractItemView.SelectionMode.ExtendedSelection)
         self.list_assigned.setWordWrap(True)
@@ -930,9 +949,28 @@ class TaskFamiliesOverlay(QDialog):
                     self.all_tasks.add(t)
         
         self.known_active_tasks = set()
+        self.known_tasks_dict = {}
         
-        # Load additional known tasks from processed/tasks.json
-        tasks_path = DATA_DIR / "processed" / "tasks.json"
+        # Determine prefix from penalty_config.json
+        prefix = "january_2026"
+        penalty_config_path = DATA_DIR / "penalty_config.json"
+        if penalty_config_path.exists():
+            try:
+                with open(penalty_config_path, 'r', encoding='utf-8') as f:
+                    config = json.load(f)
+                    scope = config.get("scope", {})
+                    if "month" in scope and "year" in scope:
+                        prefix = f"{scope['month'].lower()}_{scope['year']}"
+                    else:
+                        prefix = scope.get("prefix", "january_2026")
+            except:
+                pass
+                
+        # Load additional known tasks from processed/prefix_tasks.json
+        tasks_path = DATA_DIR / "processed" / f"{prefix}_tasks.json"
+        if not tasks_path.exists():
+            tasks_path = DATA_DIR / "processed" / "tasks.json"
+            
         if tasks_path.exists():
             try:
                 with open(tasks_path, 'r', encoding='utf-8') as f:
@@ -941,8 +979,9 @@ class TaskFamiliesOverlay(QDialog):
                         if "name" in t:
                             self.all_tasks.add(t["name"])
                             self.known_active_tasks.add(t["name"])
+                            self.known_tasks_dict[t["name"]] = t
             except Exception as e:
-                print(f"Error loading tasks.json in Families Overlay: {e}")
+                print(f"Error loading {tasks_path.name} in Families Overlay: {e}")
         
         self.populate_tree()
         self.enable_editor(False)
@@ -1045,12 +1084,22 @@ class TaskFamiliesOverlay(QDialog):
         g_tasks = set(group_data.get("tasks", []))
         
         # Assigned
+        time_slots = set()
         for t in group_data.get("tasks", []):
             item = QListWidgetItem(t)
             if hasattr(self, 'known_active_tasks') and t not in self.known_active_tasks:
                 item.setForeground(QColor(COLORS["danger"]))
                 item.setToolTip("Task not found in the current month's tasks list")
             self.list_assigned.addItem(item)
+            
+            if hasattr(self, 'known_tasks_dict') and t in self.known_tasks_dict:
+                ts = self.known_tasks_dict[t].get("time_slot")
+                if ts: time_slots.add(ts)
+                
+        if time_slots:
+            self.lbl_time_req.setText(f"Time Required: {', '.join(sorted(list(time_slots)))}")
+        else:
+            self.lbl_time_req.setText("Time Required: N/A")
             
         # Available (All - Assigned)
         sorted_avail = sorted(list(self.all_tasks - g_tasks))
@@ -1063,6 +1112,7 @@ class TaskFamiliesOverlay(QDialog):
         
         # 2. Props
         self.edit_name.setText(group_data.get("name", ""))
+        self.spin_unfilled_multiplier.setValue(float(group_data.get("unfilled_multiplier", 1.0)))
         self.spin_leader.setValue(group_data.get("leader-group-count", 0))
         self.spin_follower.setValue(group_data.get("follower-group-count", 0))
         self.spin_any.setValue(group_data.get("any-group-count", 0))
@@ -1093,6 +1143,7 @@ class TaskFamiliesOverlay(QDialog):
 
     def block_signals(self, block):
         self.edit_name.blockSignals(block)
+        self.spin_unfilled_multiplier.blockSignals(block)
         self.spin_leader.blockSignals(block)
         self.spin_follower.blockSignals(block)
         self.spin_any.blockSignals(block)
@@ -1147,6 +1198,7 @@ class TaskFamiliesOverlay(QDialog):
 
     def save_props(self):
         if not self.current_group_ref: return
+        self.current_group_ref["unfilled_multiplier"] = self.spin_unfilled_multiplier.value()
         self.current_group_ref["leader-group-count"] = self.spin_leader.value()
         self.current_group_ref["follower-group-count"] = self.spin_follower.value()
         self.current_group_ref["any-group-count"] = self.spin_any.value()
@@ -2393,6 +2445,15 @@ class PartykaSolverApp(QMainWindow):
         script_args = [prefix] 
         
         self.log("--- Starting Solver ---", COLORS['success'])
+        
+        try:
+            from src.step_03_aggregate_groups import aggregate_groups
+            self.log(f"Compiling groups mapping for {prefix}...", COLORS['info'])
+            aggregate_groups(prefix)
+            self.log("Compiled groups mapping.", COLORS['success'])
+        except Exception as e:
+            self.log(f"Aggregation failed before solve: {e}", COLORS['danger'])
+
         self.worker = ScriptWorker("step_04_run_solver.py", script_args, parse_output=True)
         self.worker.progress_signal.connect(self.log)
         self.worker.data_signal.connect(self.update_graph)

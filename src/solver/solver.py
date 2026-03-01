@@ -55,12 +55,15 @@ class SATSolver:
                 assigned_person = None
                 method = "unassigned"
                 
+                multiplier = float(group.get("unfilled_multiplier", 1.0))
+                scaled_cost = int(P_UNASSIGNED * multiplier)
+                
                 incurred_penalties.append({
                     "group_id": g_id,
                     "group_name": group['name'],
                     "assignee": None,
                     "rule": "Unassigned Group",
-                    "cost": P_UNASSIGNED,
+                    "cost": scaled_cost,
                     "details": f"Group: {group['name']} (ID: {g_id})"
                 })
             else:
@@ -544,7 +547,9 @@ class SATSolver:
         # Term 1: Unassigned Groups
         if P_UNASSIGNED > 0:
             for group in self.groups:
-                objective_terms.append(self.unassigned_vars[group['id']] * P_UNASSIGNED)
+                multiplier = float(group.get("unfilled_multiplier", 1.0))
+                scaled_penalty = int(P_UNASSIGNED * multiplier)
+                objective_terms.append(self.unassigned_vars[group['id']] * scaled_penalty)
                 all_cost_vars.append(self.unassigned_vars[group['id']])
             
         # Term 2: Underworked People
