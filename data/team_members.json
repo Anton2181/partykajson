@@ -1,8 +1,8 @@
 [
     {
+        "both": true,
         "name": "Alicja Nowak",
-        "role": "follower",
-        "both": false
+        "role": "follower"
     },
     {
         "name": "Anna Brzoza",
@@ -98,11 +98,6 @@
         "name": "Yulia Talybova",
         "role": "follower",
         "both": true
-    },
-    {
-        "name": "Ludmiła Januszewska",
-        "role": "follower",
-        "both": false
     },
     {
         "name": "Iana Kain",

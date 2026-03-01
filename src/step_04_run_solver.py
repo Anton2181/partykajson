@@ -19,6 +19,63 @@ import numpy as np
 def load_json(path):
     with open(path, 'r', encoding='utf-8') as f:
         return json.load(f)
+        
+def calculate_dynamic_effort_threshold(groups, team_members):
+    import math
+    from collections import defaultdict
+    
+    # 1. Pre-calculate N-for-N Forced Groups
+    context_groups = defaultdict(list)
+    for g in groups:
+        key = (g['name'], g['week'], g['day'])
+        context_groups[key].append(g)
+        
+    forced_n_for_n_ids = set()
+    for key, grps in context_groups.items():
+        n_groups = len(grps)
+        all_candidates = set()
+        for g in grps:
+            cands = g.get('filtered_candidates_list')
+            if not cands: 
+                cands = g.get('candidates_list', [])
+            all_candidates.update(cands)
+            
+        if n_groups > 0 and len(all_candidates) == n_groups:
+            for g in grps:
+                forced_n_for_n_ids.add(g['id'])
+
+    # 2. Sum Auto Effort & Find Available Members
+    auto_effort = 0.0
+    available_members = set()
+    
+    for g in groups:
+        # Check if they are part of any candidate list
+        cands = g.get('filtered_candidates_list')
+        if not cands:
+            cands = g.get('candidates_list', [])
+        available_members.update(cands)
+        
+        is_manual = False
+        if g.get('assignee'):
+            is_manual = True
+        elif cands and len(cands) == 1:
+            is_manual = True
+        elif g['id'] in forced_n_for_n_ids:
+            is_manual = True
+            
+        if not is_manual:
+            auto_effort += g.get('effort', 0.0)
+            
+    # Remove priority assignees from available members pool (optional, but they usually do heavy lifting)
+    # Actually, the user asked to divide by "number of team members that are available for any tasks for the month"
+    # The team_members list might have people who are 100% on leave. available_members tracks anyone who CAN do a task.
+    # Note: If priority assignees take ALL the manual effort and none of the auto effort, they shouldn't skew the auto_effort division.
+    # We will just divide by len(available_members) as requested.
+    
+    if len(available_members) == 0:
+        return 0.0
+        
+    return math.floor(auto_effort / len(available_members))
 
 def run_solver(source_prefix=None):
     # Use CWD-relative data path
@@ -56,6 +113,11 @@ def run_solver(source_prefix=None):
     print(f"Loading groups from {groups_file}...")
     groups = load_json(groups_file)
     team_members = load_json(team_file)
+    
+    # Check for Dynamic Mode (Threshold = 0.0)
+    if float(effort_threshold) == 0.0:
+        effort_threshold = calculate_dynamic_effort_threshold(groups, team_members)
+        print(f"Dynamic Mode Enabled: Auto-Threshold Calculated as {effort_threshold} effort per person.")
 
     print("Initializing Solver...")
     solver = SATSolver(groups, team_members)

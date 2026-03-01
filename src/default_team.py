@@ -1,4 +1,4 @@
-DEFAULT_TEAM = [   {'both': False, 'name': 'Alicja Nowak', 'role': 'follower'},
+DEFAULT_TEAM = [   {'both': True, 'name': 'Alicja Nowak', 'role': 'follower'},
     {'both': False, 'name': 'Anna Brzoza', 'role': 'follower'},
     {'both': False, 'name': 'Antoni Domanowski', 'role': 'leader'},
     {'both': False, 'name': 'Aleksander Nowak', 'role': 'leader'},
@@ -18,8 +18,8 @@ DEFAULT_TEAM = [   {'both': False, 'name': 'Alicja Nowak', 'role': 'follower'},
     {'both': False, 'name': 'Sylwia Woźniak', 'role': 'follower'},
     {'both': False, 'name': 'Tomasz Wilk', 'role': 'leader'},
     {'both': True, 'name': 'Yulia Talybova', 'role': 'follower'},
-    {'both': False, 'name': 'Ludmiła Januszewska', 'role': 'follower'},
     {'both': False, 'name': 'Iana Kain', 'role': 'follower'},
     {'both': False, 'name': 'Julia Borychowska', 'role': 'follower'},
     {'both': False, 'name': 'Krzysiek Rećko', 'role': 'leader'},
-    {'both': False, 'name': 'Paweł Woźnicki', 'role': 'leader'}]
+    {'both': False, 'name': 'Paweł Woźnicki', 'role': 'leader'},
+    {'both': False, 'name': 'Żaneta Bilińska', 'role': 'follower'}]
