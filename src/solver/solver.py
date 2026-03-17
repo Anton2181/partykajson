@@ -434,8 +434,8 @@ class SATSolver:
         self.effort_vars = {}
         self.underworked_vars = {}
         self.debug_vars = {'unassigned': {}} # Initialize debugging structure
+        objective_terms = [] # Initialize objective terms list
 
-        self.debug_vars = {'unassigned': {}} # Initialize debugging structure
 
         # Filter persons: Include ALL team members to ensure penalties (like Min Effort) 
         # apply even if they have 0 availability.
@@ -555,7 +555,7 @@ class SATSolver:
                         
                         cost = int((P_UNASSIGNED / 2.0) * float(group.get('unfilled_multiplier', 1.0)))
                         
-                        self.objective_terms.append(overlap_var * cost)
+                        objective_terms.append(overlap_var * cost)
                         
                         if p not in self.debug_vars: self.debug_vars[p] = {}
                         if 'soft_exclusives' not in self.debug_vars[p]:
@@ -597,7 +597,6 @@ class SATSolver:
 
 
         # 4. Objective Function & Penalty Tracking
-        objective_terms = []
         all_cost_vars = [] # Track variables responsible for costs for live reporting
         
         P_UNASSIGNED = self.penalties.get_penalty_by_name("Unassigned Group")

@@ -2253,10 +2253,20 @@ class PartykaSolverApp(QMainWindow):
         
         # TAB 2: Live Penalty Graph (NetworkX-style)
         self.tab_network = QWidget()
-        network_layout = QHBoxLayout(self.tab_network)
+        network_outer_layout = QVBoxLayout(self.tab_network)
+        
+        # Overlay control for sidebar
+        ctrl_layout = QHBoxLayout()
+        self.btn_toggle_filters = QPushButton("◩ Toggle Filters Sidebar")
+        self.btn_toggle_filters.setCheckable(True)
+        self.btn_toggle_filters.setStyleSheet(f"background-color: {COLORS['surface']}; color: {COLORS['text_secondary']}; padding: 5px; font-weight: bold; border-radius: 4px;")
+        self.btn_toggle_filters.clicked.connect(self.toggle_filter_sidebar)
+        ctrl_layout.addWidget(self.btn_toggle_filters)
+        ctrl_layout.addStretch()
+        network_outer_layout.addLayout(ctrl_layout)
         
         splitter = QSplitter(Qt.Orientation.Horizontal)
-        network_layout.addWidget(splitter)
+        network_outer_layout.addWidget(splitter)
         
         # We will use PlotWidget + GraphItem
         self.network_plot = pg.PlotWidget()
@@ -2512,6 +2522,14 @@ class PartykaSolverApp(QMainWindow):
         else:
             self.log_output.setVisible(True)
             self.btn_toggle_console.setText("Hide Console ▼")
+
+    def toggle_filter_sidebar(self):
+        if self.legend_widget.isVisible():
+            self.legend_widget.hide()
+            self.btn_toggle_filters.setText("◩ Show Filters Sidebar")
+        else:
+            self.legend_widget.show()
+            self.btn_toggle_filters.setText("◩ Hide Filters Sidebar")
 
     def update_ladder_config(self, *args):
         # Deprecated: Ladder is now managed via Overlay
@@ -2811,6 +2829,18 @@ class PartykaSolverApp(QMainWindow):
         nodes_list = list(active_nodes)
         node_indices = {gid: i for i, gid in enumerate(nodes_list)}
         
+        # Pre-calculate min_week to normalize X coordinates
+        weeks = []
+        for gid in nodes_list:
+            parts = gid.split('_')
+            if len(parts) >= 1 and parts[0].startswith('G'):
+                try:
+                    w = int(parts[0][1:])
+                    weeks.append(w)
+                except ValueError:
+                    pass
+        min_week = min(weeks) if weeks else 0
+
         pos = np.zeros((len(nodes_list), 2))
         node_brushes = []
         
@@ -2824,8 +2854,8 @@ class PartykaSolverApp(QMainWindow):
                 if len(parts) >= 3:
                      week = int(parts[0].replace('G', ''))
                      day = int(parts[1])
-                     # Base position on week and day
-                     x = week * 7 + day
+                     # Base position on week (normalized) and day
+                     x = (week - min_week) * 7 + day
                      # Stable string hash instead of randomized python hash
                      y = (sum(ord(c) for c in parts[2]) * 17) % 20
             except Exception:
