@@ -120,7 +120,12 @@ def run_solver(source_prefix=None):
         print(f"Dynamic Mode Enabled: Auto-Threshold Calculated as {effort_threshold} effort per person.")
 
     print("Initializing Solver...")
-    solver = SATSolver(groups, team_members)
+    if 'config' in locals():
+        config["effort_threshold"] = effort_threshold
+    else:
+        config = {"effort_threshold": effort_threshold}
+        
+    solver = SATSolver(groups, team_members, config=config)
     
     # Callback wrapper to save results live
     def on_solution_found(printer):
@@ -255,12 +260,15 @@ def generate_effort_chart(assignments, groups, output_path, effort_threshold=8.0
     # 3. Aggregate Effort per Person (Manual vs Auto)
     manual_effort = {}
     auto_effort = {}
+    board_bonus_effort = {}
     
     # Track all people encountered
     all_people = set()
     if team_members:
         for t in team_members:
             all_people.add(t['name'])
+            if t.get('board', False):
+                board_bonus_effort[t['name']] = effort_threshold
 
     for g_id, details in assignments.items():
         person = details.get('assignee')
@@ -302,7 +310,7 @@ def generate_effort_chart(assignments, groups, output_path, effort_threshold=8.0
             auto_effort[person] = auto_effort.get(person, 0.0) + effort
             
     # 4. Sort by Total Effort (Rising)
-    people_sorted = sorted(list(all_people), key=lambda p: manual_effort.get(p, 0) + auto_effort.get(p, 0))
+    people_sorted = sorted(list(all_people), key=lambda p: manual_effort.get(p, 0) + auto_effort.get(p, 0) + board_bonus_effort.get(p, 0))
     
     if not people_sorted:
         print("No assignments to plot.")
@@ -310,6 +318,7 @@ def generate_effort_chart(assignments, groups, output_path, effort_threshold=8.0
 
     manual_vals = [manual_effort.get(p, 0.0) for p in people_sorted]
     auto_vals = [auto_effort.get(p, 0.0) for p in people_sorted]
+    board_vals = [board_bonus_effort.get(p, 0.0) for p in people_sorted]
     
     # 5. Plot (Vertical Stacked Bars)
     plt.figure(figsize=(12, 5))
@@ -318,6 +327,9 @@ def generate_effort_chart(assignments, groups, output_path, effort_threshold=8.0
     plt.bar(people_sorted, manual_vals, label="Manual/Prepass", color='tab:blue')
     # Plot Auto (Orange)
     plt.bar(people_sorted, auto_vals, bottom=manual_vals, label="Auto", color='tab:orange')
+    # Plot Board Bonus (Green)
+    bottom_board = [m + a for m, a in zip(manual_vals, auto_vals)]
+    plt.bar(people_sorted, board_vals, bottom=bottom_board, label="Board Bonus", color='tab:green')
     
     plt.xticks(rotation=60, ha='right')
     plt.ylabel("Load (Effort)")

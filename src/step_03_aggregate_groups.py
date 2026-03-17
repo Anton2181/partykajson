@@ -67,6 +67,15 @@ def process_groups(tasks_list, task_families, team_members):
                     if name not in t_excl:
                         t_excl.add(name)
                         target_grp['exclusive'] = list(t_excl)
+                        
+            soft_excl = set(grp.get('soft_exclusive', []))
+            for target_name in soft_excl:
+                if target_name in group_map:
+                    target_grp = group_map[target_name]
+                    t_soft = set(target_grp.get('soft_exclusive', []))
+                    if name not in t_soft:
+                        t_soft.add(name)
+                        target_grp['soft_exclusive'] = list(t_soft)
 
     for week, day in sorted_contexts:
         # --- 1. Family-based Groups ---
@@ -584,6 +593,7 @@ def process_groups(tasks_list, task_families, team_members):
                             "assignee": assignee,
                             "unfilled_multiplier": group_def.get("unfilled_multiplier", 1.0),
                             "exclusive_groups": [],
+                            "soft_exclusive_groups": [],
                             "cooldown_groups": [], 
                             "intra_cooldown_groups": [],
                             "candidates_list": sorted(list(intersected)),
@@ -642,6 +652,7 @@ def process_groups(tasks_list, task_families, team_members):
             "repeat_index": t['repeat_index'],
             "assignee": t['assignee'],
             "exclusive_groups": [],
+            "soft_exclusive_groups": [],
             "cooldown_groups": [],
             "intra_cooldown_groups": [],
             "candidates_list": t['candidates'],
@@ -669,11 +680,13 @@ def process_groups(tasks_list, task_families, team_members):
         
         # 1. Exclusive Groups
         explicit_exclusive_names = []
+        explicit_soft_exclusive_names = []
         for fam in task_families:
             if fam['name'] == g_fam:
                 for gdef in fam['groups']:
                     if gdef['name'] == g_name:
                         explicit_exclusive_names = gdef.get('exclusive', [])
+                        explicit_soft_exclusive_names = gdef.get('soft_exclusive', [])
                         break
         
         same_day_groups = groups_by_day.get((group['week'], group['day']), [])
@@ -682,6 +695,9 @@ def process_groups(tasks_list, task_families, team_members):
             
             if other['name'] in explicit_exclusive_names:
                 group['exclusive_groups'].append([other['id'], other['name']])
+                
+            if other['name'] in explicit_soft_exclusive_names:
+                group['soft_exclusive_groups'].append([other['id'], other['name']])
                 
             if other['name'] == g_name:
                 other_repeat = other.get('repeat_index', 0)

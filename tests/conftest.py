@@ -90,8 +90,8 @@ def sample_task_families():
 @pytest.fixture
 def sample_team_members():
     return [
-        {"name": "Alice", "role": "leader", "both": False},
-        {"name": "Bob", "role": "follower", "both": True},
-        {"name": "Charlie", "role": "leader", "both": True},
-        {"name": "Dave", "role": "follower", "both": False},
+        {"name": "Alice", "role": "leader", "both": False, "board": True},
+        {"name": "Bob", "role": "follower", "both": True, "board": False},
+        {"name": "Charlie", "role": "leader", "both": True, "board": False},
+        {"name": "Dave", "role": "follower", "both": False, "board": False},
     ]

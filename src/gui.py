@@ -828,11 +828,17 @@ class TaskFamiliesOverlay(QDialog):
         
         # Exclusive
         self.props_layout.addWidget(QLabel("Mutually Exclusive:"))
-        self.list_exclusive = QListWidget()
-        self.list_exclusive.setWordWrap(True)
-        self.list_exclusive.setMinimumHeight(200) # Expanded ~4x
-        self.list_exclusive.itemChanged.connect(self.save_exclusive)
-        self.props_layout.addWidget(self.list_exclusive)
+        self.table_exclusive = QTableWidget()
+        self.table_exclusive.setColumnCount(3)
+        self.table_exclusive.setHorizontalHeaderLabels(["Group Name", "Hard", "Soft"])
+        self.table_exclusive.horizontalHeader().setSectionResizeMode(0, QHeaderView.ResizeMode.Stretch)
+        self.table_exclusive.horizontalHeader().setSectionResizeMode(1, QHeaderView.ResizeMode.ResizeToContents)
+        self.table_exclusive.horizontalHeader().setSectionResizeMode(2, QHeaderView.ResizeMode.ResizeToContents)
+        self.table_exclusive.verticalHeader().setVisible(False)
+        self.table_exclusive.setSelectionMode(QAbstractItemView.SelectionMode.NoSelection)
+        self.table_exclusive.setMinimumHeight(200) # Expanded ~4x
+        self.table_exclusive.itemChanged.connect(self.save_exclusive)
+        self.props_layout.addWidget(self.table_exclusive)
         
         self.props_widget.setWidget(props_inner)
         bottom_layout.addWidget(self.props_widget, stretch=1)
@@ -914,7 +920,33 @@ class TaskFamiliesOverlay(QDialog):
         self.splitter.setStretchFactor(0, 2)
         self.splitter.setStretchFactor(1, 1)
         
-        self.layout_root.addWidget(self.splitter)
+        # Assembly
+        self.tabs = QTabWidget()
+        self.tabs.addTab(self.splitter, "Edit Groups")
+        
+        # Exclusivity List Tab
+        matrix_widget = QWidget()
+        matrix_layout = QVBoxLayout(matrix_widget)
+        self.excl_list_table = QTableWidget()
+        self.excl_list_table.setEditTriggers(QAbstractItemView.EditTrigger.NoEditTriggers)
+        self.excl_list_table.setSelectionMode(QAbstractItemView.SelectionMode.SingleSelection)
+        self.excl_list_table.setSelectionBehavior(QAbstractItemView.SelectionBehavior.SelectRows)
+        self.excl_list_table.setColumnCount(3)
+        self.excl_list_table.setHorizontalHeaderLabels(["Group 1", "Group 2", "Type"])
+        self.excl_list_table.horizontalHeader().setSectionResizeMode(0, QHeaderView.ResizeMode.Stretch)
+        self.excl_list_table.horizontalHeader().setSectionResizeMode(1, QHeaderView.ResizeMode.Stretch)
+        self.excl_list_table.horizontalHeader().setSectionResizeMode(2, QHeaderView.ResizeMode.ResizeToContents)
+        self.excl_list_table.setSortingEnabled(True)
+        matrix_layout.addWidget(self.excl_list_table)
+        
+        self.btn_del_pair = QPushButton("Remove Selected Pair")
+        self.btn_del_pair.clicked.connect(self.delete_pair)
+        matrix_layout.addWidget(self.btn_del_pair)
+        
+        self.tabs.addTab(matrix_widget, "Exclusivity Pairs")
+        
+        self.tabs.currentChanged.connect(self.on_tab_changed)
+        self.layout_root.addWidget(self.tabs)
         
         # Bottom Buttons
         btn_box = QHBoxLayout()
@@ -985,6 +1017,133 @@ class TaskFamiliesOverlay(QDialog):
         
         self.populate_tree()
         self.enable_editor(False)
+        self.update_matrix()
+
+    def on_tab_changed(self, index):
+        if index == 1:
+            self.update_matrix()
+
+    def update_matrix(self):
+        # Build lookup for time slots
+        group_times = {}
+        for fam in self.families_data:
+            for grp in fam.get("groups", []):
+                g_name = grp.get("name")
+                if not g_name:
+                    continue
+                    
+                time_slots = set()
+                if hasattr(self, 'known_tasks_dict'):
+                    for t in grp.get("tasks", []):
+                        ts = self.known_tasks_dict.get(t, {}).get("time_slot")
+                        if ts: time_slots.add(ts)
+                
+                if time_slots:
+                    group_times[g_name] = f" ({', '.join(sorted(list(time_slots)))})"
+                else:
+                    group_times[g_name] = ""
+                    
+        # Gather all pairs
+        pairs = set()
+        for fam in self.families_data:
+            for grp in fam.get("groups", []):
+                g1 = grp.get("name")
+                if not g1:
+                    continue
+                for g2 in grp.get("exclusive", []):
+                    # Canonical ordered pair to prevent duplicates
+                    pair = tuple(sorted([g1, g2]) + ["Hard"])
+                    pairs.add(pair)
+                for g2 in grp.get("soft_exclusive", []):
+                    pair = tuple(sorted([g1, g2]) + ["Soft"])
+                    pairs.add(pair)
+                    
+        sorted_pairs = sorted(list(pairs))
+        
+        self.excl_list_table.setSortingEnabled(False)
+        self.excl_list_table.setRowCount(len(sorted_pairs))
+        
+        for row, (g1, g2, type_str) in enumerate(sorted_pairs):
+            display_g1 = f"{g1}{group_times.get(g1, '')}"
+            display_g2 = f"{g2}{group_times.get(g2, '')}"
+            
+            item1 = QTableWidgetItem(display_g1)
+            item1.setData(Qt.ItemDataRole.UserRole, g1) # Store raw name for deletion
+            
+            item2 = QTableWidgetItem(display_g2)
+            item2.setData(Qt.ItemDataRole.UserRole, g2) # Store raw name for deletion
+            
+            self.excl_list_table.setItem(row, 0, item1)
+            self.excl_list_table.setItem(row, 1, item2)
+            
+            combo = QComboBox()
+            combo.addItems(["Hard", "Soft"])
+            combo.setCurrentText(type_str)
+            combo.setProperty("g1", g1)
+            combo.setProperty("g2", g2)
+            combo.currentTextChanged.connect(self.on_excl_type_changed)
+            self.excl_list_table.setCellWidget(row, 2, combo)
+                
+        self.excl_list_table.setSortingEnabled(True)
+
+    def delete_pair(self):
+        # We need to find the selected pair and remove the reciprocal exclusive links.
+        selected = self.excl_list_table.selectedItems()
+        if not selected:
+            return
+            
+        row = selected[0].row()
+        item1 = self.excl_list_table.item(row, 0)
+        item2 = self.excl_list_table.item(row, 1)
+        
+        if not item1 or not item2: return
+        
+        g1 = item1.data(Qt.ItemDataRole.UserRole)
+        g2 = item2.data(Qt.ItemDataRole.UserRole)
+        
+        if not g1 or not g2: return
+        
+        # Traverse JSON data and remove references
+        for fam in self.families_data:
+            for grp in fam.get("groups", []):
+                name = grp.get("name")
+                if name == g1:
+                    if "exclusive" in grp and g2 in grp["exclusive"]:
+                        grp["exclusive"].remove(g2)
+                    if "soft_exclusive" in grp and g2 in grp["soft_exclusive"]:
+                        grp["soft_exclusive"].remove(g2)
+                elif name == g2:
+                    if "exclusive" in grp and g1 in grp["exclusive"]:
+                        grp["exclusive"].remove(g1)
+                    if "soft_exclusive" in grp and g1 in grp["soft_exclusive"]:
+                        grp["soft_exclusive"].remove(g1)
+                        
+        self.update_matrix()
+
+    def on_excl_type_changed(self, text):
+        combo = self.sender()
+        if not combo: return
+        g1 = combo.property("g1")
+        g2 = combo.property("g2")
+        
+        # Traverse JSON and swap logic
+        for fam in self.families_data:
+            for grp in fam.get("groups", []):
+                name = grp.get("name")
+                if name in (g1, g2):
+                    other = g2 if name == g1 else g1
+                    excl = set(grp.get("exclusive", []))
+                    soft = set(grp.get("soft_exclusive", []))
+                    
+                    if text == "Hard":
+                        if other in soft: soft.remove(other)
+                        excl.add(other)
+                    else:
+                        if other in excl: excl.remove(other)
+                        soft.add(other)
+                        
+                    grp["exclusive"] = list(excl)
+                    grp["soft_exclusive"] = list(soft)
 
     def populate_tree(self):
         self.block_signals_tree(True)
@@ -1121,23 +1280,34 @@ class TaskFamiliesOverlay(QDialog):
         self.edit_priority.setPlainText("\n".join(assignees))
         
         # 3. Exclusive Groups
-        # Populate list of ALL groups except self
-        self.list_exclusive.clear()
+        self.table_exclusive.setRowCount(0)
         current_excl = set(group_data.get("exclusive", []))
+        current_soft_excl = set(group_data.get("soft_exclusive", []))
         
+        row_idx = 0
         for fam in self.families_data:
             for grp in fam.get("groups", []):
                 g_name = grp.get("name")
-                if g_name == group_data.get("name"):
+                if g_name == group_data.get("name") or not g_name:
                     continue
                     
-                item = QListWidgetItem(g_name)
-                item.setFlags(Qt.ItemFlag.ItemIsUserCheckable | Qt.ItemFlag.ItemIsEnabled)
-                if g_name in current_excl:
-                    item.setCheckState(Qt.CheckState.Checked)
-                else:
-                    item.setCheckState(Qt.CheckState.Unchecked)
-                self.list_exclusive.addItem(item)
+                self.table_exclusive.insertRow(row_idx)
+                
+                item_name = QTableWidgetItem(g_name)
+                item_name.setFlags(Qt.ItemFlag.ItemIsEnabled)
+                self.table_exclusive.setItem(row_idx, 0, item_name)
+                
+                item_hard = QTableWidgetItem()
+                item_hard.setFlags(Qt.ItemFlag.ItemIsUserCheckable | Qt.ItemFlag.ItemIsEnabled)
+                item_hard.setCheckState(Qt.CheckState.Checked if g_name in current_excl else Qt.CheckState.Unchecked)
+                self.table_exclusive.setItem(row_idx, 1, item_hard)
+                
+                item_soft = QTableWidgetItem()
+                item_soft.setFlags(Qt.ItemFlag.ItemIsUserCheckable | Qt.ItemFlag.ItemIsEnabled)
+                item_soft.setCheckState(Qt.CheckState.Checked if g_name in current_soft_excl else Qt.CheckState.Unchecked)
+                self.table_exclusive.setItem(row_idx, 2, item_soft)
+                
+                row_idx += 1
                 
         self.block_signals(False)
 
@@ -1148,7 +1318,7 @@ class TaskFamiliesOverlay(QDialog):
         self.spin_follower.blockSignals(block)
         self.spin_any.blockSignals(block)
         self.edit_priority.blockSignals(block)
-        self.list_exclusive.blockSignals(block)
+        self.table_exclusive.blockSignals(block)
 
     def add_tasks_to_group(self):
         if not self.current_group_ref: return
@@ -1211,22 +1381,51 @@ class TaskFamiliesOverlay(QDialog):
 
     def save_exclusive(self, item):
         if not self.current_group_ref: return
-        name = item.text()
-        checked = (item.checkState() == Qt.CheckState.Checked)
         
+        row = item.row()
+        col = item.column()
+        if col not in (1, 2): return
+        
+        name_item = self.table_exclusive.item(row, 0)
+        if not name_item: return
+        name = name_item.text()
+        
+        hard_item = self.table_exclusive.item(row, 1)
+        soft_item = self.table_exclusive.item(row, 2)
+        
+        is_hard = (hard_item.checkState() == Qt.CheckState.Checked)
+        is_soft = (soft_item.checkState() == Qt.CheckState.Checked)
+        
+        # Enforce mutual exclusivity between Hard and Soft checkboxes
+        self.table_exclusive.blockSignals(True)
+        if col == 1 and is_hard and is_soft:
+            soft_item.setCheckState(Qt.CheckState.Unchecked)
+            is_soft = False
+        elif col == 2 and is_soft and is_hard:
+            hard_item.setCheckState(Qt.CheckState.Unchecked)
+            is_hard = False
+        self.table_exclusive.blockSignals(False)
+            
         excl = set(self.current_group_ref.get("exclusive", []))
-        if checked:
-            excl.add(name)
-        else:
-            if name in excl:
-                excl.remove(name)
-        self.current_group_ref["exclusive"] = list(excl)
+        soft_excl = set(self.current_group_ref.get("soft_exclusive", []))
         
-        # Propagate to the other group (Bidrectional)
+        if is_hard:
+            excl.add(name)
+        elif name in excl:
+            excl.remove(name)
+            
+        if is_soft:
+            soft_excl.add(name)
+        elif name in soft_excl:
+            soft_excl.remove(name)
+            
+        self.current_group_ref["exclusive"] = list(excl)
+        self.current_group_ref["soft_exclusive"] = list(soft_excl)
+        
+        # Propagate to the target group (Bidirectional)
         target_group = None
         current_name = self.current_group_ref.get("name")
         
-        # Find target group by name
         for fam in self.families_data:
             for grp in fam.get("groups", []):
                 if grp.get("name") == name:
@@ -1236,12 +1435,20 @@ class TaskFamiliesOverlay(QDialog):
             
         if target_group and current_name:
             t_excl = set(target_group.get("exclusive", []))
-            if checked:
+            t_soft = set(target_group.get("soft_exclusive", []))
+            
+            if is_hard:
                 t_excl.add(current_name)
-            else:
-                if current_name in t_excl:
-                    t_excl.remove(current_name)
+            elif current_name in t_excl:
+                t_excl.remove(current_name)
+                
+            if is_soft:
+                t_soft.add(current_name)
+            elif current_name in t_soft:
+                t_soft.remove(current_name)
+                
             target_group["exclusive"] = list(t_excl)
+            target_group["soft_exclusive"] = list(t_soft)
 
     def show_add_menu(self):
         menu = QMenu(self)
@@ -2447,8 +2654,11 @@ class PartykaSolverApp(QMainWindow):
         self.log("--- Starting Solver ---", COLORS['success'])
         
         try:
-            from src.step_03_aggregate_groups import aggregate_groups
-            self.log(f"Compiling groups mapping for {prefix}...", COLORS['info'])
+            try:
+                from src.step_03_aggregate_groups import aggregate_groups
+            except ImportError:
+                from step_03_aggregate_groups import aggregate_groups
+            self.log(f"Compiling groups mapping for {prefix}...", COLORS['blue'])
             aggregate_groups(prefix)
             self.log("Compiled groups mapping.", COLORS['success'])
         except Exception as e:

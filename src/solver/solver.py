@@ -91,7 +91,9 @@ class SATSolver:
 
             # Underworked
             if person in self.underworked_vars and provider.Value(self.underworked_vars[person]) == 1:
-                actual_effort = provider.Value(self.effort_vars[person]) / 10.0
+                raw_effort = provider.Value(self.effort_vars[person])
+                board_bonus = int(round(self.effort_threshold * 10)) if person in self.board_members else 0
+                actual_effort = (raw_effort - board_bonus) / 10.0
                 incurred_penalties.append({
                     "person_name": person,
                     "rule": "Underworked Team Member (< Threshold)",
@@ -189,6 +191,18 @@ class SATSolver:
                                 "groups": item['groups']
                             })
                     
+                # Soft Exclusivity
+                if 'soft_exclusives' in self.debug_vars[person]:
+                    for item in self.debug_vars[person]['soft_exclusives']:
+                        if provider.Value(item['var']) == 1:
+                            incurred_penalties.append({
+                                "person_name": person,
+                                "rule": "Soft Exclusivity",
+                                "cost": item['cost'],
+                                "details": item['details']
+                            })
+
+
                 # Teaching/Assisting Preference
                 if 'teach_pref' in self.debug_vars[person]:
                     info = self.debug_vars[person]['teach_pref']
@@ -359,6 +373,7 @@ class SATSolver:
         self.team_members = team_members
         self.member_map = {m['name']: m for m in team_members}
         self.group_map = {g['id']: g for g in groups}
+        self.board_members = {m['name'] for m in team_members if m.get('board', False)}
         
         # Pre-calculate Forced Assignments for N-for-N detection and Priority
         self.forced_assignment_map = {}
@@ -511,6 +526,47 @@ class SATSolver:
                             
                         self.model.Add(self.assignments[(g_id, p)] + self.assignments[(excl_id, p)] <= 1)
 
+            P_UNASSIGNED = self.penalties.get_penalty_by_name("Unassigned Group")
+            for soft_excl in group.get('soft_exclusive_groups', []):
+                excl_id = soft_excl[0]
+                if excl_id not in group_map: continue
+                
+                excl_group = group_map[excl_id]
+                
+                # Prevent double counting
+                if g_id >= excl_id: continue
+                
+                candidates_g = self.get_group_candidates(group)
+                candidates_e = self.get_group_candidates(excl_group)
+                common = set(candidates_g).intersection(candidates_e)
+                
+                for p in common:
+                    if (g_id, p) in self.assignments and (excl_id, p) in self.assignments:
+                        is_manual_g = (group.get('assignee') == p)
+                        is_manual_e = (excl_group.get('assignee') == p)
+                        
+                        if is_manual_g and is_manual_e:
+                            continue
+                            
+                        overlap_var = self.model.NewBoolVar(f"soft_excl_{g_id}_{excl_id}_{p}")
+                        
+                        self.model.Add(self.assignments[(g_id, p)] + self.assignments[(excl_id, p)] == 2).OnlyEnforceIf(overlap_var)
+                        self.model.Add(self.assignments[(g_id, p)] + self.assignments[(excl_id, p)] <= 1).OnlyEnforceIf(overlap_var.Not())
+                        
+                        cost = int((P_UNASSIGNED / 2.0) * float(group.get('unfilled_multiplier', 1.0)))
+                        
+                        self.objective_terms.append(overlap_var * cost)
+                        
+                        if p not in self.debug_vars: self.debug_vars[p] = {}
+                        if 'soft_exclusives' not in self.debug_vars[p]:
+                            self.debug_vars[p]['soft_exclusives'] = []
+                            
+                        self.debug_vars[p]['soft_exclusives'].append({
+                            'var': overlap_var,
+                            'cost': cost,
+                            'details': f"Soft Exclusivity violation between '{group['name']}' and '{excl_group['name']}'"
+                        })
+
         # 3. Soft Constraints (Min Effort)
         
         # Calculate Effort per Person
@@ -523,10 +579,13 @@ class SATSolver:
                     scaled_val = int(round(g_effort_val * 10))
                     contributions.append(self.assignments[(group['id'], person)] * scaled_val)
             
+            # Board member bonus: add effort_threshold as flat bonus
+            board_bonus = int(round(self.effort_threshold * 10)) if person in self.board_members else 0
+            
             if contributions:
-                self.model.Add(self.effort_vars[person] == sum(contributions))
+                self.model.Add(self.effort_vars[person] == sum(contributions) + board_bonus)
             else:
-                self.model.Add(self.effort_vars[person] == 0)
+                self.model.Add(self.effort_vars[person] == board_bonus)
                 
             # Define Underworked: Effort < Threshold (scaled)
             # underworked => effort < threshold_scaled

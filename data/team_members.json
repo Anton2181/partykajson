@@ -1,127 +1,146 @@
 [
     {
-        "both": true,
         "name": "Alicja Nowak",
-        "role": "follower"
+        "role": "follower",
+        "both": true,
+        "board": true
     },
     {
         "name": "Anna Brzoza",
         "role": "follower",
-        "both": false
+        "both": false,
+        "board": false
     },
     {
         "name": "Antoni Domanowski",
         "role": "leader",
-        "both": false
+        "both": false,
+        "board": true
     },
     {
         "name": "Aleksander Nowak",
         "role": "leader",
-        "both": false
+        "both": false,
+        "board": false
     },
     {
         "name": "Damian Bartosiewicz",
         "role": "leader",
-        "both": false
+        "both": false,
+        "board": true
     },
     {
         "name": "Diana Siwicka",
         "role": "follower",
-        "both": false
+        "both": false,
+        "board": false
     },
     {
         "name": "Michał Dziedziniewicz",
         "role": "leader",
-        "both": false
+        "both": false,
+        "board": false
     },
     {
         "name": "Maria Merchel",
         "role": "follower",
-        "both": false
+        "both": true,
+        "board": false
     },
     {
         "name": "Nina Andrzejczyk",
         "role": "follower",
-        "both": false
+        "both": false,
+        "board": true
     },
     {
         "name": "Maciek Oficialski",
         "role": "leader",
-        "both": false
+        "both": false,
+        "board": true
     },
     {
         "name": "Anna Kolomenkina",
         "role": "follower",
-        "both": true
+        "both": true,
+        "board": false
     },
     {
         "name": "Daniele Donzello",
         "role": "leader",
-        "both": false
+        "both": false,
+        "board": true
     },
     {
         "name": "Damian Karas",
         "role": "leader",
-        "both": false
-    },
-    {
-        "name": "Jan Mężyński",
-        "role": "leader",
-        "both": false
+        "both": false,
+        "board": false
     },
     {
         "name": "Martyna Gosz",
         "role": "follower",
-        "both": false
+        "both": true,
+        "board": true
     },
     {
         "name": "Marius Latinis",
         "role": "leader",
-        "both": false
+        "both": false,
+        "board": false
     },
     {
         "name": "Natalia Khotsianovska",
         "role": "follower",
-        "both": false
+        "both": false,
+        "board": false
     },
     {
         "name": "Sylwia Woźniak",
         "role": "follower",
-        "both": false
+        "both": false,
+        "board": true
     },
     {
         "name": "Tomasz Wilk",
         "role": "leader",
-        "both": false
+        "both": false,
+        "board": false
     },
     {
         "name": "Yulia Talybova",
         "role": "follower",
-        "both": true
+        "both": true,
+        "board": true
     },
     {
         "name": "Iana Kain",
         "role": "follower",
-        "both": false
+        "both": false,
+        "board": false
     },
     {
         "name": "Julia Borychowska",
         "role": "follower",
-        "both": false
+        "both": false,
+        "board": false
     },
     {
         "name": "Krzysiek Rećko",
         "role": "leader",
-        "both": false
+        "both": false,
+        "board": false
     },
     {
         "name": "Paweł Woźnicki",
         "role": "leader",
-        "both": false
+        "both": false,
+        "board": false
     },
     {
         "name": "Żaneta Bilińska",
         "role": "follower",
-        "both": false
+        "both": false,
+        "board": false
     }
 ]
