@@ -334,11 +334,12 @@
                 "follower-group-count": 0,
                 "any-group-count": 1,
                 "soft_exclusive": [
+                    "DJ Tuesday",
+                    "Tuesday Installation",
+                    "Assisting Beginners Tuesday",
                     "Teaching Beginners Tuesday",
                     "Take Care of Newcomers - Tuesday",
-                    "Photographer Tuesday",
-                    "Assisting Beginners Tuesday",
-                    "DJ Tuesday"
+                    "Photographer Tuesday"
                 ]
             },
             {
@@ -347,20 +348,21 @@
                     "Food Supply - Wednesday"
                 ],
                 "exclusive": [
+                    "Teaching Intermediate Technique Wednesday",
                     "Teaching Intermediate Bridge Course Wednesday",
-                    "Deistalling the Venue + Cleaning - Wednesday",
-                    "Teaching Intermediate Technique Wednesday"
+                    "Deistalling the Venue + Cleaning - Wednesday"
                 ],
                 "PriorityAssignees": [],
                 "leader-group-count": 0,
                 "follower-group-count": 0,
                 "any-group-count": 1,
                 "soft_exclusive": [
-                    "Teaching Beginners Wednesday",
                     "Photographer Wednesday",
                     "DJ Wednesday",
                     "Assisting Beginners Wednesday",
-                    "Take Care of Newcomers - Wednesday"
+                    "Take Care of Newcomers - Wednesday",
+                    "Wednesday Installation",
+                    "Teaching Beginners Wednesday"
                 ]
             }
         ]
@@ -588,7 +590,8 @@
                 "follower-group-count": 0,
                 "any-group-count": 1,
                 "soft_exclusive": [
-                    "Deinstalling the Venue + Cleaning - Tuesday"
+                    "Deinstalling the Venue + Cleaning - Tuesday",
+                    "Tuesday Food Supply"
                 ]
             },
             {
@@ -602,6 +605,7 @@
                 "follower-group-count": 0,
                 "any-group-count": 1,
                 "soft_exclusive": [
+                    "Wednesday Food Supply",
                     "Deinstalling the Venue + Cleaning - Wednesday"
                 ]
             }

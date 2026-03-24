@@ -46,6 +46,44 @@ class NumericSortItem(QTreeWidgetItem):
         except ValueError:
             return key1 < key2
 
+class AssignmentSortItem(QTreeWidgetItem):
+    def __lt__(self, other):
+        column = self.treeWidget().sortColumn()
+        
+        # Level 0: People (Top-level items have no parent)
+        if self.parent() is None and other.parent() is None:
+            if column == 2:
+                # Sort by number of tasks if user clicks the "Detail" column header
+                try:
+                    n1 = int(self.text(2).split()[0])
+                    n2 = int(other.text(2).split()[0])
+                    return n1 < n2
+                except (ValueError, IndexError):
+                    pass
+            # Default: sort people alphabetically by name (Col 0)
+            return self.text(0).lower() < other.text(0).lower()
+        
+        # Level 1: Tasks (Items under a person)
+        if self.parent() is not None and other.parent() is not None:
+            # If sorting by Person/Task (Col 0) or Detail (Col 2), 
+            # use the chronological sort key (week, day_num).
+            if column == 0 or column == 2:
+                v1 = self.data(2, Qt.ItemDataRole.UserRole)
+                v2 = other.data(2, Qt.ItemDataRole.UserRole)
+                if v1 is not None and v2 is not None:
+                    return v1 < v2
+            
+            # Default to string sort for other columns (e.g., Method)
+            return self.text(column).lower() < other.text(column).lower()
+
+        return super().__lt__(other)
+
+DAY_NUM_MAP = {
+    "Monday": 1, "Tuesday": 2, "Wednesday": 3, "Thursday": 4,
+    "Friday": 5, "Saturday": 6, "Sunday": 7,
+    "Mon": 1, "Tue": 2, "Wed": 3, "Thu": 4, "Fri": 5, "Sat": 6, "Sun": 7
+}
+
 try:
     from default_families import DEFAULT_FAMILIES
 except ImportError:
@@ -197,7 +235,6 @@ COLORS = {
     "console_bg": "#FAFAFA",
     "chart_bg": "#FDFCF8",
     "axis_text": "#6B665E",
-    "axis_text": "#6B665E",
     "axis_line": "#EBE8E0",
     "graph_obj": "#FF9F43", # Nice Orange
     "graph_pen": "#EE5253"  # Stronger Red
@@ -211,7 +248,7 @@ QMainWindow {{
 QWidget {{
     background-color: {COLORS["bg"]};
     color: {COLORS["text_primary"]};
-    font-family: '.AppleSystemUIFont', 'Helvetica Neue', 'Arial', sans-serif;
+    font-family: '.AppleSystemUIFont';
     font-size: 14px;
 }}
 QGroupBox {{
@@ -2824,53 +2861,92 @@ class PartykaSolverApp(QMainWindow):
         if not active_nodes:
             self.graph_item.setData()
             return
-            
         # 3. Finalize Nodes & Generate Static Positions
         nodes_list = list(active_nodes)
         node_indices = {gid: i for i, gid in enumerate(nodes_list)}
         
-        # Pre-calculate min_week to normalize X coordinates
+        # Pre-calculate weeks and ordinal map to handle gaps
         weeks = []
         for gid in nodes_list:
             parts = gid.split('_')
-            if len(parts) >= 1 and parts[0].startswith('G'):
-                try:
-                    w = int(parts[0][1:])
-                    weeks.append(w)
-                except ValueError:
-                    pass
-        min_week = min(weeks) if weeks else 0
-
+            w = 0
+            if len(parts) >= 1:
+                try: w = int(parts[0].replace('G','').replace('T',''))
+                except: pass
+            weeks.append(w)
+        
+        unique_weeks = sorted(list(set(weeks)))
+        week_ordinal = {w: i for i, w in enumerate(unique_weeks)}
+        
         pos = np.zeros((len(nodes_list), 2))
         node_brushes = []
         
+        # Initial target positions
+        target_pos = np.zeros((len(nodes_list), 2))
         for i, gid in enumerate(nodes_list):
-            # Try to infer X/Y from Group ID: e.g. G15_3_3_1 -> (Week 3, Day 3)
-            # Default to scatter if format is unknown
             parts = gid.split('_')
-            x, y = i % 10, i // 10  # Fallback grid
+            w_idx = week_ordinal.get(weeks[i], 0)
+            day = 0
+            try: day = int(parts[1])
+            except: pass
             
-            try:
-                if len(parts) >= 3:
-                     week = int(parts[0].replace('G', ''))
-                     day = int(parts[1])
-                     # Base position on week (normalized) and day
-                     x = (week - min_week) * 7 + day
-                     # Stable string hash instead of randomized python hash
-                     y = (sum(ord(c) for c in parts[2]) * 17) % 20
-            except Exception:
-                pass
-                
-            # If we already placed this node before, reuse exactly the same position to stop jitter
+            # Target is primarily based on week ordinal to group horizontally
+            # day adds a slight shift
+            tx = w_idx * 10 + day 
+            # y is pseudorandom based on task ID for initial spread
+            ty = (sum(ord(c) for c in gid) * 13) % 40 - 20 
+            target_pos[i] = [tx, ty]
+
+            # Warm start from cache if available
             if gid in self.node_positions:
                 pos[i] = self.node_positions[gid]
             else:
-                # Add deterministic tiny jitter to prevent identical coordinates becoming weird squares
-                jitter_x = (sum(ord(c) for c in gid) % 100) / 1000.0
-                jitter_y = ((sum(ord(c) for c in gid) // 100) % 100) / 1000.0
-                pos[i] = [x + jitter_x, y + jitter_y]
-                self.node_positions[gid] = pos[i]
+                pos[i] = target_pos[i] + (np.random.rand(2) - 0.5)
+
+        # 4. Simple Force-Directed Settle (Iterative)
+        # Repel all, attract edges, pull to chronological target_x
+        # Perform ~50 steps for a quick snap-to-stable-ish
+        adj_list_indices = []
+        for g1, g2 in edges:
+            if g1 in node_indices and g2 in node_indices:
+                adj_list_indices.append([node_indices[g1], node_indices[g2]])
+        
+        if len(nodes_list) > 1:
+            vel = np.zeros_like(pos)
+            dt = 0.5
+            damping = 0.8
+            for _ in range(50):
+                force = np.zeros_like(pos)
                 
+                # repulsion (all pairs)
+                for i in range(len(pos)):
+                    diff = pos[i] - pos
+                    dist_sq = np.sum(diff**2, axis=1)
+                    dist = np.sqrt(dist_sq) + 1e-6
+                    f_mag = 5.0 / (dist_sq + 1.0)
+                    force[i] += np.sum((diff / dist[:, None]) * f_mag[:, None], axis=0)
+                
+                # attraction (edges)
+                if adj_list_indices:
+                    e_arr = np.array(adj_list_indices)
+                    p1, p2 = pos[e_arr[:,0]], pos[e_arr[:,1]]
+                    diff = p1 - p2
+                    dist = np.sqrt(np.sum(diff**2, axis=1)) + 1e-6
+                    f_mag = 0.1 * dist 
+                    f_vec = (diff / dist[:, None]) * f_mag[:, None]
+                    np.add.at(force, e_arr[:,0], -f_vec)
+                    np.add.at(force, e_arr[:,1], f_vec)
+                
+                # gravity/target pull (towards chronological home)
+                force += (target_pos - pos) * 0.05
+                
+                vel = (vel + force) * damping
+                pos += vel * dt
+
+        # Update cache for persistent stability
+        for i, gid in enumerate(nodes_list):
+            self.node_positions[gid] = pos[i]
+            
             # Node color
             assignee = assignments.get(gid, {}).get('assignee')
             group_name = assignments.get(gid, {}).get('group_name', gid)
@@ -2882,7 +2958,6 @@ class PartykaSolverApp(QMainWindow):
                 # Fade out unselected
                 orig = brush.color()
                 brush.setColor(QColor(orig.red(), orig.green(), orig.blue(), 40))
-                
             node_brushes.append(brush)
             
         # 4. Map edges to indices
@@ -3185,27 +3260,32 @@ class PartykaSolverApp(QMainWindow):
                 data = json.load(f)
                 
             for person, info in data.items():
-                p_item = QTreeWidgetItem(self.tree_assign)
+                p_item = AssignmentSortItem(self.tree_assign)
                 p_item.setText(0, person)
                 # Calculate total tasks helper
                 tasks = info.get("assignments", [])
                 p_item.setText(2, f"{len(tasks)} Tasks")
                 
                 for task in tasks:
-                    t_item = QTreeWidgetItem(p_item)
+                    t_item = AssignmentSortItem(p_item)
                     txt = f"[{task.get('role', '?')}] {task.get('group_name','')}"
                     method = task.get('method', 'automatic') # default to automatic if missing
-                    detail = f"W{task.get('week')} {task.get('day')}"
+                    week = task.get('week', 0)
+                    day = task.get('day', '')
+                    detail = f"W{week} {day}"
                     t_item.setText(0, txt)
                     t_item.setText(1, method)
                     t_item.setText(2, detail)
+                    
+                    # Store sort key: (week, day_num)
+                    day_num = DAY_NUM_MAP.get(day, 0)
+                    t_item.setData(2, Qt.ItemDataRole.UserRole, (week, day_num))
             
             self.tree_assign.expandAll()
             
-            # Default Sort: Detail (Col 2) Descending
-            # Note: For top items, this sorts by "N Tasks" (String). 
-            # For children, it sorts by "W{week} {day}" descending (W4 > W1).
-            self.tree_assign.sortItems(2, Qt.SortOrder.DescendingOrder)
+            # Default Sort: Person (Col 0) Ascending
+            # The custom class ensures tasks are sorted chronologically within each person.
+            self.tree_assign.sortItems(0, Qt.SortOrder.AscendingOrder)
         
         # 3. Load Penalties
         pen_path = RESULTS_DIR / f"{prefix}_penalties.json"

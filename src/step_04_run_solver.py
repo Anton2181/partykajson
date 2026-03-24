@@ -324,16 +324,15 @@ def generate_effort_chart(assignments, groups, output_path, effort_threshold=8.0
     plt.figure(figsize=(12, 5))
     
     # Plot Manual (Blue)
-    plt.bar(people_sorted, manual_vals, label="Manual/Prepass", color='tab:blue')
-    # Plot Auto (Orange)
-    plt.bar(people_sorted, auto_vals, bottom=manual_vals, label="Auto", color='tab:orange')
-    # Plot Board Bonus (Green)
-    bottom_board = [m + a for m, a in zip(manual_vals, auto_vals)]
-    plt.bar(people_sorted, board_vals, bottom=bottom_board, label="Board Bonus", color='tab:green')
+    plt.bar(people_sorted, manual_vals, label="Manual", color='tab:blue')
+    
+    # Combine Auto and Board Bonus for the Auto category
+    combined_auto = [a + b for a, b in zip(auto_vals, board_vals)]
+    plt.bar(people_sorted, combined_auto, bottom=manual_vals, label="Auto", color='tab:orange')
     
     plt.xticks(rotation=60, ha='right')
     plt.ylabel("Load (Effort)")
-    plt.title("Per-person load (chosen model) — ascending, layered")
+    plt.title("Effort per person")
     plt.legend()
     
     # Add dashed line at configured threshold

@@ -142,5 +142,23 @@
         "role": "follower",
         "both": false,
         "board": false
+    },
+    {
+        "name": "Ivan Shyika",
+        "role": "leader",
+        "both": false,
+        "board": false
+    },
+    {
+        "name": "Karol Rafalski",
+        "role": "leader",
+        "both": false,
+        "board": false
+    },
+    {
+        "name": "Maciej Domosud",
+        "role": "leader",
+        "both": false,
+        "board": false
     }
 ]

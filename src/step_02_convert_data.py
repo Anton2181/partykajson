@@ -58,7 +58,7 @@ def process_calendar_availability(cal_df):
         "22-00": ["22-00"],
     }
 
-    col_start_index = 4
+    col_start_index = 3
     num_cols = cal_df.shape[1]
     
     current_week = None
