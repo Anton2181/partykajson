@@ -821,16 +821,63 @@ def aggregate_groups(source_prefix=None):
     output_filename = f"{source_prefix}_groups.json"
     output_path = PROCESSED_DIR / output_filename
     
-    save_json(groups_output, output_path)
+    # 3. Resolve Priority Deadlocks (Accounting for prohibited pairs)
+    prohibited_pairs = config.get('prohibited_pairs', [])
+    resolve_priority_deadlocks(groups_output, prohibited_pairs)
+    
     save_json(groups_output, output_path)
     print(f"Aggregated {len(groups_output)} groups to {output_path}")
 
-def resolve_priority_deadlocks(groups):
+def resolve_priority_deadlocks(groups, prohibited_pairs=[]):
     """
     Checks for clusters of groups (same Name, Week, Day) where the number of 
     manual/priority constrained slots exceeds the number of available unique candidates.
+    Also accounts for prohibited pairs blocking valid assignments.
     If detected, relaxes priority constraints for those groups.
     """
+    # Create a helper for compatibility
+    def can_fill_slots(slots, candidates, prohibitions):
+        if not slots:
+            return True
+        
+        current_slot = slots[0]
+        remaining_slots = slots[1:]
+        
+        # Candidates for THIS slot
+        slot_candidates = []
+        if current_slot.get('assignee'):
+            slot_candidates = [current_slot['assignee']]
+        else:
+            slot_candidates = current_slot.get('filtered_priority_candidates_list', [])
+            
+        for cand in slot_candidates:
+            # Check if cand is prohibited with any already assigned candidates in this recursion?
+            # Actually we can just track assigned so far.
+            pass
+        
+        # Simple heuristic for common cases (2 slots):
+        if len(slots) == 2:
+            s1, s2 = slots[0], slots[1]
+            c1_list = [s1['assignee']] if s1.get('assignee') else s1.get('filtered_priority_candidates_list', [])
+            c2_list = [s2['assignee']] if s2.get('assignee') else s2.get('filtered_priority_candidates_list', [])
+            
+            for c1 in c1_list:
+                for c2 in c2_list:
+                    if c1 == c2: continue # Cannot assign same person to two slots in same group
+                    
+                    # Prohibited?
+                    is_prohibited = False
+                    for p1, p2 in prohibitions:
+                        if (c1 == p1 and c2 == p2) or (c1 == p2 and c2 == p1):
+                            is_prohibited = True
+                            break
+                    if not is_prohibited:
+                        return True # Found at least one valid combination
+            return False
+            
+        # For > 2 slots, fallback to simple count check for now (rare/complex)
+        return len(candidates) >= len(slots)
+
     # 1. Cluster groups by Logical Identity
     clusters = defaultdict(list)
     for g in groups:
@@ -860,13 +907,11 @@ def resolve_priority_deadlocks(groups):
             else:
                 unique_candidates.update(g['filtered_priority_candidates_list'])
                 
-        # 4. Pigeonhole Check
         num_slots = len(constrained_groups)
         num_candidates = len(unique_candidates)
-        
-        if num_candidates < num_slots:
+        if not can_fill_slots(constrained_groups, unique_candidates, prohibited_pairs):
             # Deadlock Detected!
-            print(f"Deadlock detected for {key}: {num_slots} slots vs {num_candidates} candidates. Relaxing...")
+            print(f"Deadlock detected for {key}: {num_slots} slots vs {num_candidates} candidates (or prohibited conflict). Relaxing...")
             
             for g in constrained_groups:
                 # Do not relax Manual Assignments (Intentional Overrides)

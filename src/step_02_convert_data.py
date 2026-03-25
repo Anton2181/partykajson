@@ -155,12 +155,23 @@ def process_schedule(jan_df, tasks_data, calendar_data):
         name = row.get('TODO')
         assignee = row.get('Assignee')
         effort_val = row.get('EFFORT')
+        date_raw = row.get('Date')
         
-        # Handle NaNs
+        # Handle NaNs and Missing Day Inference
         if pd.isna(assignee): assignee = None
-        if pd.isna(day): day = None
-        if pd.isna(day): day = None
         if pd.isna(time_slot): time_slot = None
+        
+        is_null_day = False
+        if pd.isna(day):
+            is_null_day = True
+            if pd.notna(date_raw):
+                try:
+                    # Infer day from YYYY-MM-DD for labeling/GUI purposes
+                    day = pd.to_datetime(date_raw).strftime('%A')
+                except:
+                    day = None
+        
+        if pd.isna(day): day = None
         
         # --- Handle Swapped Columns (Assignee vs Description) ---
         description_val = row.get('DESCRIPTION')
@@ -238,7 +249,7 @@ def process_schedule(jan_df, tasks_data, calendar_data):
         # 1. Get candidates capable of doing this task
         capable_candidates = task_candidate_map.get(task_norm_name, set())
         
-        if day is None:
+        if is_null_day or day is None:
              eligible_candidates = list(capable_candidates)
              eligible_candidates.sort()
         else:
