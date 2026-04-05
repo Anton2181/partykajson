@@ -78,10 +78,10 @@
         "board": false
     },
     {
+        "board": true,
+        "both": false,
         "name": "Martyna Gosz",
-        "role": "follower",
-        "both": true,
-        "board": true
+        "role": "follower"
     },
     {
         "name": "Marius Latinis",

@@ -1,5 +1,6 @@
 import sys
 import json
+from collections import defaultdict
 import subprocess
 import time
 import platform
@@ -82,6 +83,19 @@ DAY_NUM_MAP = {
     "Monday": 1, "Tuesday": 2, "Wednesday": 3, "Thursday": 4,
     "Friday": 5, "Saturday": 6, "Sunday": 7,
     "Mon": 1, "Tue": 2, "Wed": 3, "Thu": 4, "Fri": 5, "Sat": 6, "Sun": 7
+}
+
+TIME_SLOT_TO_HOURS = {
+    "19-00": (19, 24),
+    "19-22": (19, 22),
+    "19-21": (19, 21),
+    "19-20": (19, 20),
+    "20-22": (20, 22),
+    "21-00": (21, 24),
+    "20-21": (20, 21),
+    "21-22": (21, 22),
+    "22-00": (22, 24),
+    "All": (9, 17)
 }
 
 try:
@@ -2032,6 +2046,7 @@ class PartykaSolverApp(QMainWindow):
         self.timer = QTimer()
         self.timer.timeout.connect(self.update_live_time)
         
+        self.approved_workloads = self.load_approved_workloads()
         self.setup_ui()
         
     def load_config(self):
@@ -2043,6 +2058,28 @@ class PartykaSolverApp(QMainWindow):
     def save_config(self):
         with open(CONFIG_PATH, 'w', encoding='utf-8') as f:
             json.dump(self.config, f, indent=4, ensure_ascii=False)
+
+    def load_approved_workloads(self):
+        path = DATA_DIR / "approved_workloads.json"
+        if path.exists():
+            try:
+                with open(path, 'r', encoding='utf-8') as f:
+                    data = json.load(f)
+                    return set(tuple(tuple(x) for x in item) for item in data)
+            except Exception:
+                return set()
+        return set()
+
+    def save_approved_workloads(self):
+        path = DATA_DIR / "approved_workloads.json"
+        data = [list(list(x) for x in item) for item in self.approved_workloads]
+        with open(path, 'w', encoding='utf-8') as f:
+            json.dump(data, f, indent=4, ensure_ascii=False)
+
+    def approve_combination(self, comb_key):
+        self.approved_workloads.add(comb_key)
+        self.save_approved_workloads()
+        self.load_results()
 
     def setup_ui(self):
         main_widget = QWidget()
@@ -2416,6 +2453,19 @@ class PartykaSolverApp(QMainWindow):
         self.tree_pen.setSortingEnabled(True)
         pen_layout.addWidget(self.tree_pen)
         self.tabs.addTab(self.tab_penalties, "Penalties")
+        
+        # TAB 6: Daily Workloads
+        self.tab_workload = QWidget()
+        workload_layout = QVBoxLayout(self.tab_workload)
+        self.tree_workload = QTreeWidget()
+        self.tree_workload.setHeaderLabels(["Task Combination", "Occurrences", "Total Timespan", "Details", "Action"])
+        self.tree_workload.setSortingEnabled(True)
+        self.tree_workload.setColumnWidth(0, 400)
+        self.tree_workload.setColumnWidth(1, 100)
+        self.tree_workload.setColumnWidth(2, 120)
+        self.tree_workload.setColumnWidth(4, 60)
+        workload_layout.addWidget(self.tree_workload)
+        self.tabs.addTab(self.tab_workload, "Daily Workload")
 
         right_layout.addWidget(self.tabs)
         
@@ -3271,8 +3321,8 @@ class PartykaSolverApp(QMainWindow):
                     txt = f"[{task.get('role', '?')}] {task.get('group_name','')}"
                     method = task.get('method', 'automatic') # default to automatic if missing
                     week = task.get('week', 0)
-                    day = task.get('day', '')
-                    detail = f"W{week} {day}"
+                    day = task.get('day')
+                    detail = f"W{week}" + (f" {day}" if day else "")
                     t_item.setText(0, txt)
                     t_item.setText(1, method)
                     t_item.setText(2, detail)
@@ -3329,6 +3379,118 @@ class PartykaSolverApp(QMainWindow):
             
             # Default Sort: Cost (Col 2) Descending
             self.tree_pen.sortItems(2, Qt.SortOrder.DescendingOrder)
+
+        # 4. Aggregate Daily Workloads
+        self.tree_workload.clear()
+        
+        # Load tasks/groups for slot lookup
+        tasks_path = DATA_DIR / "processed" / f"{prefix}_tasks.json"
+        groups_path = DATA_DIR / "processed" / f"{prefix}_groups.json"
+        group_id_to_slot = {}
+        if tasks_path.exists() and groups_path.exists():
+            try:
+                with open(tasks_path, 'r', encoding='utf-8') as f:
+                    tasks_data = json.load(f)
+                task_id_to_slot = {t['id']: t.get('time_slot') for t in tasks_data}
+                
+                with open(groups_path, 'r', encoding='utf-8') as f:
+                    groups_data = json.load(f)
+                for g in groups_data:
+                    if g.get('tasks'):
+                        first_task_id = g['tasks'][0][0]
+                        group_id_to_slot[g['id']] = task_id_to_slot.get(first_task_id)
+            except Exception as e:
+                self.log(f"Error loading metadata for workload analysis: {e}", "orange")
+
+        if assign_path.exists():
+            with open(assign_path, 'r', encoding='utf-8') as f:
+                data = json.load(f)
+            
+            combinations = {}
+            for person, info in data.items():
+                person_tasks = info.get("assignments", [])
+                by_day = defaultdict(list)
+                for t in person_tasks:
+                    day_val = t.get('day')
+                    by_day[(t.get('week', 0), day_val)].append(t)
+                
+                for (week, day), tasks_on_day in by_day.items():
+                    if day is None: continue # Ignore null days
+                    if len(tasks_on_day) > 1:
+                        # Collection of (name, slot)
+                        items = []
+                        for t in tasks_on_day:
+                            gid = t.get('group_id')
+                            slot = group_id_to_slot.get(gid)
+                            items.append((t.get('group_name', 'Unknown'), slot))
+                        
+                        items.sort() # Sort by name
+                        comb_key = tuple(items)
+                        
+                        if comb_key in self.approved_workloads:
+                            continue
+
+                        if comb_key not in combinations:
+                            combinations[comb_key] = {"count": 0, "examples": []}
+                        
+                        combinations[comb_key]["count"] += 1
+                        if person not in combinations[comb_key]["examples"] and len(combinations[comb_key]["examples"]) < 5:
+                            combinations[comb_key]["examples"].append(person)
+            
+            def calculate_union_hours(items):
+                if any(s == "All" for _, s in items):
+                    return "All"
+                ranges = []
+                for name, s in items:
+                    if s in TIME_SLOT_TO_HOURS:
+                        ranges.append(list(TIME_SLOT_TO_HOURS[s]))
+                if not ranges: return "0.0h"
+                ranges.sort()
+                merged = []
+                if ranges:
+                    merged.append(ranges[0])
+                    for curr in ranges[1:]:
+                        prev = merged[-1]
+                        if curr[0] <= prev[1]:
+                            prev[1] = max(prev[1], curr[1])
+                        else:
+                            merged.append(curr)
+                total = sum(r[1]-r[0] for r in merged)
+                return f"{float(total)}h"
+
+            # Populate Tree
+            for comb, info in combinations.items():
+                # comb is tuple of (name, slot)
+                names = [x[0] for x in comb]
+                parent = NumericSortItem(self.tree_workload)
+                parent.setText(0, " + ".join(names))
+                parent.setText(1, str(info["count"]))
+                
+                duration_str = calculate_union_hours(comb)
+                parent.setText(2, duration_str)
+                
+                examples_str = ", ".join(info["examples"])
+                if info["count"] > len(info["examples"]):
+                    examples_str += "..."
+                parent.setText(3, f"Instances: {examples_str}")
+                
+                # Add approval button
+                btn_approve = QToolButton()
+                btn_approve.setText("✓")
+                btn_approve.setToolTip("Mark as approved and hide")
+                btn_approve.setFixedSize(40, 24)
+                # Use a closure for the signal
+                btn_approve.clicked.connect(lambda checked, c=comb: self.approve_combination(c))
+                self.tree_workload.setItemWidget(parent, 4, btn_approve)
+                
+                # Add child rows for constituent tasks
+                for name, slot in comb:
+                    child = QTreeWidgetItem(parent)
+                    child.setText(0, f"  • {name}")
+                    child.setText(2, f"{slot if slot else '?'}")
+                    
+            # Default Sort: Occurrences (Col 1) Descending
+            self.tree_workload.sortItems(1, Qt.SortOrder.DescendingOrder)
 
     def closeEvent(self, event):
         """Ensure all background processes are killed on exit."""

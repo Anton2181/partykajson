@@ -164,12 +164,12 @@ def process_schedule(jan_df, tasks_data, calendar_data):
         is_null_day = False
         if pd.isna(day):
             is_null_day = True
-            if pd.notna(date_raw):
-                try:
-                    # Infer day from YYYY-MM-DD for labeling/GUI purposes
-                    day = pd.to_datetime(date_raw).strftime('%A')
-                except:
-                    day = None
+            # if pd.notna(date_raw):
+            #     try:
+            #         # Infer day from YYYY-MM-DD for labeling/GUI purposes
+            #         day = pd.to_datetime(date_raw).strftime('%A')
+            #     except:
+            #         day = None
         
         if pd.isna(day): day = None
         
