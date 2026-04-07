@@ -160,5 +160,23 @@
         "role": "leader",
         "both": false,
         "board": false
+    },
+    {
+        "name": "Sergey Reginya",
+        "role": "leader",
+        "both": false,
+        "board": false
+    },
+    {
+        "name": "Milena Janczak",
+        "role": "follower",
+        "both": false,
+        "board": false
+    },
+    {
+        "name": "Marta Sierant",
+        "role": "follower",
+        "both": false,
+        "board": false
     }
 ]
