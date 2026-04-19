@@ -84,12 +84,6 @@
         "role": "follower"
     },
     {
-        "name": "Marius Latinis",
-        "role": "leader",
-        "both": false,
-        "board": false
-    },
-    {
         "name": "Natalia Khotsianovska",
         "role": "follower",
         "both": false,
@@ -135,7 +129,7 @@
         "name": "Paweł Woźnicki",
         "role": "leader",
         "both": false,
-        "board": false
+        "board": true
     },
     {
         "name": "Żaneta Bilińska",
@@ -165,7 +159,7 @@
         "name": "Sergey Reginya",
         "role": "leader",
         "both": false,
-        "board": false
+        "board": true
     },
     {
         "name": "Milena Janczak",
