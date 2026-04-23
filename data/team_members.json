@@ -72,12 +72,6 @@
         "board": true
     },
     {
-        "name": "Damian Karas",
-        "role": "leader",
-        "both": false,
-        "board": false
-    },
-    {
         "board": true,
         "both": false,
         "name": "Martyna Gosz",
@@ -159,7 +153,7 @@
         "name": "Sergey Reginya",
         "role": "leader",
         "both": false,
-        "board": true
+        "board": false
     },
     {
         "name": "Milena Janczak",

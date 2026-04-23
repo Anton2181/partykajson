@@ -3252,13 +3252,20 @@ class PartykaSolverApp(QMainWindow):
         self.update_button_states()
         
         # Check if we just finished Export
-        if script_name == "step_05_export_csv.py":
+        if script_name == "step_05_export_csv.py" and success:
+            month = self.month_combo.currentText().lower()
+            year = self.year_combo.currentText()
+            prefix = f"{month}_{year}"
+            self.log("Generating text summaries...", COLORS['accent_primary'])
+            self.run_step("step_06_generate_summary.py", args=[prefix])
+            return
+            
+        # After summarizing, open the CSV like before
+        if script_name == "step_06_generate_summary.py" or (script_name == "step_05_export_csv.py" and not success):
             month = self.month_combo.currentText().lower()
             year = self.year_combo.currentText()
             prefix = f"{month}_{year}"
             
-            # Construct path (RESULTS_DIR is defined globally in this file)
-            # Standard output is {prefix}_filled.csv
             csv_path = RESULTS_DIR / f"{prefix}_filled.csv"
             
             if csv_path.exists():

@@ -29,10 +29,10 @@
         "Teaching/Assisting Equality",
         "Role Diversity (Assignments in each capable family)",
         "Multi-Day General (Weekday+Sunday)",
+        "Inefficient Day (< 2 Tasks)",
         "Preferred Pair",
         "Effort Equalization",
-        "Cooldown (Adjacent Weeks)",
-        "Inefficient Day (< 2 Tasks)"
+        "Cooldown (Adjacent Weeks)"
     ],
     "disabled_rules": [],
     "preferred_pairs": [

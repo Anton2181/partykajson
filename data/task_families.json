@@ -125,6 +125,30 @@
                 "soft_exclusive": [
                     "Wednesday Food Supply"
                 ]
+            },
+            {
+                "name": "Teaching Free Beginners",
+                "tasks": [
+                    "Conducting the lesson: Free Beginners - Monday"
+                ],
+                "exclusive": [],
+                "PriorityAssignees": [],
+                "leader-group-count": 1,
+                "follower-group-count": 1,
+                "any-group-count": 0,
+                "unfilled_multiplier": 5.0
+            },
+            {
+                "name": "Teaching Guided Practice",
+                "tasks": [
+                    "Conducting the lesson: Guided Practice - Monday"
+                ],
+                "exclusive": [],
+                "PriorityAssignees": [],
+                "leader-group-count": 0,
+                "follower-group-count": 0,
+                "any-group-count": 1,
+                "unfilled_multiplier": 5.0
             }
         ]
     },
@@ -488,6 +512,18 @@
                     "Wednesday Installation",
                     "Photographer Wednesday"
                 ]
+            },
+            {
+                "name": "DJ Sunday",
+                "tasks": [
+                    "DJ - Sunday"
+                ],
+                "exclusive": [],
+                "PriorityAssignees": [],
+                "leader-group-count": 0,
+                "follower-group-count": 0,
+                "any-group-count": 1,
+                "unfilled_multiplier": 1.0
             }
         ]
     },
