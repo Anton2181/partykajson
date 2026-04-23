@@ -414,9 +414,9 @@ def build_sunday_section(roles: dict) -> str:
     # MC
     mc = roles.get("Weekly Master of Ceremony", [])
     if mc:
-        lines.append(f"Master of Cerimony: {pair_names(mc)}")
+        lines.append(f"Master of Ceremony: {pair_names(mc)}")
     else:
-        lines.append("Master of Cerimony: [TBD]")
+        lines.append("Master of Ceremony: [TBD]")
 
     return "\n".join(lines)
 

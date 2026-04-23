@@ -136,7 +136,10 @@
                 "leader-group-count": 1,
                 "follower-group-count": 1,
                 "any-group-count": 0,
-                "unfilled_multiplier": 5.0
+                "unfilled_multiplier": 5.0,
+                "soft_exclusive": [
+                    "Teaching Guided Practice"
+                ]
             },
             {
                 "name": "Teaching Guided Practice",
@@ -148,7 +151,10 @@
                 "leader-group-count": 0,
                 "follower-group-count": 0,
                 "any-group-count": 1,
-                "unfilled_multiplier": 5.0
+                "unfilled_multiplier": 5.0,
+                "soft_exclusive": [
+                    "Teaching Free Beginners"
+                ]
             }
         ]
     },
@@ -410,13 +416,15 @@
                     "Food Supply - Sunday"
                 ],
                 "exclusive": [
-                    "Sunday Milonga Installation",
-                    "Sunday Milonga Deinstallation"
+                    "Sunday Milonga Deinstallation",
+                    "DJ Sunday",
+                    "Sunday Milonga Installation"
                 ],
                 "PriorityAssignees": [],
                 "leader-group-count": 0,
                 "follower-group-count": 0,
-                "any-group-count": 1
+                "any-group-count": 1,
+                "soft_exclusive": []
             },
             {
                 "name": "Sunday Milonga Installation",
@@ -446,29 +454,42 @@
                 "PriorityAssignees": [],
                 "leader-group-count": 1,
                 "follower-group-count": 0,
-                "any-group-count": 1
+                "any-group-count": 1,
+                "soft_exclusive": [
+                    "Sunday Registrations 18:00"
+                ]
             },
             {
-                "name": "Sunday Registrations 21:30",
+                "name": "Sunday Registrations 18:00",
                 "tasks": [
-                    "Registrations: Sunday 21:30 - 23:00"
+                    "Registrations: Sunday 18:00 - 19:30"
                 ],
-                "exclusive": [],
+                "exclusive": [
+                    "DJ Sunday",
+                    "Sunday Registrations 19:30"
+                ],
                 "PriorityAssignees": [],
                 "leader-group-count": 0,
                 "follower-group-count": 0,
-                "any-group-count": 1
+                "any-group-count": 1,
+                "soft_exclusive": [
+                    "Sunday Milonga Deinstallation"
+                ]
             },
             {
-                "name": "Sunday Registrations 23:00",
+                "name": "Sunday Registrations 19:30",
                 "tasks": [
-                    "Registrations: Sunday 23:00 - 00:30"
+                    "Registrations: Sunday 19:30 - 21:00"
                 ],
-                "exclusive": [],
+                "exclusive": [
+                    "DJ Sunday",
+                    "Sunday Registrations 18:00"
+                ],
                 "PriorityAssignees": [],
                 "leader-group-count": 0,
                 "follower-group-count": 0,
-                "any-group-count": 1
+                "any-group-count": 1,
+                "soft_exclusive": []
             }
         ]
     },
@@ -518,12 +539,17 @@
                 "tasks": [
                     "DJ - Sunday"
                 ],
-                "exclusive": [],
+                "exclusive": [
+                    "Sunday Registrations 19:30",
+                    "Food Supply Sunday",
+                    "Sunday Registrations 18:00"
+                ],
                 "PriorityAssignees": [],
                 "leader-group-count": 0,
                 "follower-group-count": 0,
                 "any-group-count": 1,
-                "unfilled_multiplier": 1.0
+                "unfilled_multiplier": 1.0,
+                "soft_exclusive": []
             }
         ]
     },
