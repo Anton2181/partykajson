@@ -266,6 +266,29 @@ def has_sunday_activity(roles: dict) -> bool:
     return any(g in roles for g in sunday_groups)
 
 
+def build_monday_section(roles: dict) -> str:
+    """Build the Monday section of the summary."""
+    lines = []
+    
+    # --- Free Beginners ---
+    teachers_free = roles.get("Teaching Free Beginners", [])
+    if teachers_free:
+        lines.append(f"Free Beginners class with {pair_names(teachers_free)}")
+        lines.append("20:00 - 21:00")
+        lines.append(VENUE_WST)
+        lines.append("")
+
+    # --- Guided Practice ---
+    teachers_guided = roles.get("Teaching Guided Practice", [])
+    if teachers_guided:
+        lines.append(f"Guided Practice with {pair_names(teachers_guided)}")
+        lines.append("21:00 - 23:00")
+        lines.append(VENUE_WST)
+        lines.append("")
+        
+    return "\n".join(lines).strip()
+
+
 def build_tuesday_section(roles: dict, topics: dict, sheet_topics: dict, week: int) -> str:
     """Build the Tuesday section of the summary."""
     lines = []
@@ -397,7 +420,7 @@ def build_sunday_section(roles: dict) -> str:
 
     lines = []
     lines.append("Partyka Milonga")
-    lines.append("21:30 - 00:30")
+    lines.append("18:00 - 22:00")
     lines.append(VENUE_WST)
     lines.append("Price: 20 zl")
 
@@ -435,6 +458,13 @@ def build_week_summary(
     sections.append("Hey,")
     sections.append("Check the schedule and dance with us on:")
     sections.append("")
+
+    # --- MONDAY ---
+    monday_sec = build_monday_section(roles)
+    if monday_sec:
+        sections.append("**MONDAY**")
+        sections.append(monday_sec)
+        sections.append("")
 
     # --- TUESDAY ---
     sections.append("**TUESDAY**")
