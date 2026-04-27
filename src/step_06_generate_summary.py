@@ -401,7 +401,7 @@ def build_wednesday_section(
         lines.append("")
 
     # Practice + DJ
-    lines.append("After the lesson will be the usual Practice until 1 a.m. + AFTERPARTY!")
+    lines.append("After the lesson will be the usual Practice until Midnight + AFTERPARTY!")
     lines.append("")
 
     djs = roles.get("DJ Wednesday", [])

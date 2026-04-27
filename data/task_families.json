@@ -64,7 +64,6 @@
                     "Registration Intermediate Bridge Course Wednesday"
                 ],
                 "PriorityAssignees": [
-                    "Daniele Donzello",
                     "Yulia Talybova"
                 ],
                 "leader-group-count": 1,
@@ -144,10 +143,12 @@
             {
                 "name": "Teaching Guided Practice",
                 "tasks": [
-                    "Conducting the lesson: Guided Practice - Monday"
+                    "Conducting the Guided Practice - Monday"
                 ],
                 "exclusive": [],
-                "PriorityAssignees": [],
+                "PriorityAssignees": [
+                    "Maciek Oficialski"
+                ],
                 "leader-group-count": 0,
                 "follower-group-count": 0,
                 "any-group-count": 1,
