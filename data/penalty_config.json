@@ -15,7 +15,7 @@
     ],
     "time_limit_seconds": 0,
     "scope": {
-        "month": "May",
+        "month": "June",
         "year": 2026
     },
     "penalty_ratio": 10,
@@ -28,9 +28,9 @@
         "Multi-Day Weekdays (e.g. Tue+Wed)",
         "Teaching/Assisting Equality",
         "Role Diversity (Assignments in each capable family)",
+        "Preferred Pair",
         "Multi-Day General (Weekday+Sunday)",
         "Inefficient Day (< 2 Tasks)",
-        "Preferred Pair",
         "Effort Equalization",
         "Cooldown (Adjacent Weeks)"
     ],

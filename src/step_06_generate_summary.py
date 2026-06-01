@@ -280,7 +280,14 @@ def build_monday_section(roles: dict) -> str:
 
     # --- Guided Practice ---
     teachers_guided = roles.get("Teaching Guided Practice", [])
+    if not teachers_guided:
+        teachers_guided = roles.get("Conducting the Guided Practice - Monday", [])
+        
     if teachers_guided:
+        if teachers_free:
+            lines.append("After the lesson there will be a Guided Practice until 23:00!")
+            lines.append("")
+            
         lines.append(f"Guided Practice with {pair_names(teachers_guided)}")
         lines.append("21:00 - 23:00")
         lines.append(VENUE_WST)

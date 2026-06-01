@@ -6,12 +6,6 @@
         "board": true
     },
     {
-        "name": "Anna Brzoza",
-        "role": "follower",
-        "both": false,
-        "board": false
-    },
-    {
         "name": "Antoni Domanowski",
         "role": "leader",
         "both": false,
@@ -164,6 +158,18 @@
     {
         "name": "Marta Sierant",
         "role": "follower",
+        "both": false,
+        "board": false
+    },
+    {
+        "name": "Mikhail Ashurov",
+        "role": "leader",
+        "both": false,
+        "board": false
+    },
+    {
+        "name": "Mikołaj Sperkowski",
+        "role": "leader",
         "both": false,
         "board": false
     }
