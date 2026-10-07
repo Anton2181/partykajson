@@ -152,3 +152,54 @@ def test_process_schedule_manual_override_unavailability():
     # CRITICAL CHECK: Alice must be in 'candidates' list for the solver to respect the assignment
     # currently this likely fails (Alice filtered out because not in calendar)
     assert "Alice" in t['candidates'], "Manual assignee Alice should be in candidates list even if unavailable"
+
+
+def test_process_schedule_blank_day_availability():
+    # Scenario: Blank day task, Alice is available during the week, Bob is not available at all during the week.
+    jan_df = pd.DataFrame([
+        {"Week": 1, "Day": None, "Time": "All", "TODO": "Weekly Social Media Posts", "Assignee": None, "EFFORT": 2.5}
+    ])
+    
+    # Task Def: Alice, Bob, and Charlie are capable
+    tasks_data = [{"name": "Weekly Social Media Posts", "candidates": ["Alice", "Bob", "Charlie"]}]
+    
+    # Calendar: 
+    # Alice is available on Monday 20-22
+    # Bob is not available at all
+    # Charlie is available on Wednesday 19-20
+    calendar_data = {
+        "Week 1": {
+            "Mon": {
+                "time_slots": {
+                    "20-22": ["Alice"]
+                }
+            },
+            "Wed": {
+                "time_slots": {
+                    "19-20": ["Charlie"]
+                }
+            }
+        }
+    }
+    
+    result = process_schedule(jan_df, tasks_data, calendar_data)
+    
+    assert len(result) == 1
+    t = result[0]
+    
+    # Alice and Charlie should be candidates because they are available during Week 1.
+    # Bob should be filtered out because he has no availability in Week 1.
+    assert "Alice" in t['candidates']
+    assert "Charlie" in t['candidates']
+    assert "Bob" not in t['candidates']
+    
+    # Scenario 2: If Bob is manually assigned, he should be in candidates despite no availability.
+    jan_df_manual = pd.DataFrame([
+        {"Week": 1, "Day": None, "Time": "All", "TODO": "Weekly Social Media Posts", "Assignee": "Bob", "EFFORT": 2.5}
+    ])
+    
+    result_manual = process_schedule(jan_df_manual, tasks_data, calendar_data)
+    assert len(result_manual) == 1
+    t_manual = result_manual[0]
+    assert "Bob" in t_manual['candidates'], "Manual assignee Bob should be in candidates even if unavailable"
+

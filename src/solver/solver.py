@@ -320,6 +320,11 @@ class SATSolver:
             cands = group.get('filtered_candidates_list')
             if not cands: cands = group.get('candidates_list', [])
             
+            # Filter out locked candidates unless explicit manual assignee
+            m_assignee = group.get('assignee')
+            cands = [p for p in cands if not self.member_map.get(p, {}).get('locked', False) or p == m_assignee]
+            p_list = [p for p in p_list if not self.member_map.get(p, {}).get('locked', False) or p == m_assignee]
+            
             # Use intersection of candidates and team_members logic effectively
             # Iterate potential people who might be assigned
             
@@ -1478,7 +1483,10 @@ class SATSolver:
         # This prunes the search space significantly.
         priority_candidates = group.get('filtered_priority_candidates_list', [])
         if priority_candidates:
-            return list(set(priority_candidates))
-            
-        # 3. Standard Candidates
-        return list(set(group.get('filtered_candidates_list', [])))
+            cands = list(set(priority_candidates))
+        else:
+            # 3. Standard Candidates
+            cands = list(set(group.get('filtered_candidates_list', [])))
+
+        # Exclude members marked as locked for automatic assignments
+        return [p for p in cands if not self.member_map.get(p, {}).get('locked', False)]

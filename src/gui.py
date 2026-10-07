@@ -118,14 +118,16 @@ DEFAULT_LADDER = [   'Unassigned Group',
     'Multi-Day Weekdays (e.g. Tue+Wed)',
     'Teaching/Assisting Equality',
     'Role Diversity (Assignments in each capable family)',
-    'Inefficient Day (< 2 Tasks)',
+    'Preferred Pair',
     'Multi-Day General (Weekday+Sunday)',
     'Cooldown (Adjacent Weeks)',
-    'Preferred Pair',
+    'Inefficient Day (< 2 Tasks)',
     'Effort Equalization']
 
 DEFAULT_PREFERRED_PAIRS = [   ['Antoni Domanowski', 'Nina Andrzejczyk'],
-    ['Sylwia Woźniak', 'Anna Kolomenkina']]
+    ['Sylwia Woźniak', 'Anna Kolomenkina'],
+    ['Anna Kolomenkina', 'Sergey Reginya'],
+    ['Antoni Domanowski', 'Milena Janczak']]
 
 def is_writable(path):
     if not path.exists():
@@ -1693,10 +1695,13 @@ class TeamMemberOverlay(QDialog):
         form_layout.addWidget(group_role)
         
         # Flags
-        # Flags
         self.cb_both = QCheckBox("Can do Both")
         self.cb_both.toggled.connect(self.save_current)
         form_layout.addWidget(self.cb_both)
+        
+        self.cb_locked = QCheckBox("Locked (no automatic assignments)")
+        self.cb_locked.toggled.connect(self.save_current)
+        form_layout.addWidget(self.cb_locked)
         
         form_layout.addStretch()
         right_layout.addLayout(form_layout)
@@ -1913,9 +1918,11 @@ class TeamMemberOverlay(QDialog):
         
         for name in sorted_names:
             # Get config or default
-            config = self.team_config.get(name, {"name": name, "role": "follower", "both": False})
+            config = self.team_config.get(name, {"name": name, "role": "follower", "both": False, "locked": False})
             
-            item = QListWidgetItem(name)
+            is_locked = config.get("locked", False)
+            display_name = f"{name} 🔒" if is_locked else name
+            item = QListWidgetItem(display_name)
             item.setData(Qt.ItemDataRole.UserRole, config)
             self.list_members.addItem(item)
             
@@ -1947,6 +1954,9 @@ class TeamMemberOverlay(QDialog):
             
         # Both
         self.cb_both.setChecked(member.get("both", False))
+        
+        # Locked
+        self.cb_locked.setChecked(member.get("locked", False))
         self.block_signals(False)
         
     def block_signals(self, block):
@@ -1954,6 +1964,7 @@ class TeamMemberOverlay(QDialog):
         self.rb_leader.blockSignals(block)
         self.rb_follower.blockSignals(block)
         self.cb_both.blockSignals(block)
+        self.cb_locked.blockSignals(block)
 
     def save_current(self):
         if not self.current_member: return
@@ -1969,9 +1980,17 @@ class TeamMemberOverlay(QDialog):
             self.current_member["role"] = "follower"
             
         self.current_member["both"] = self.cb_both.isChecked()
+        is_locked = self.cb_locked.isChecked()
+        self.current_member["locked"] = is_locked
         
         # Ensure it's in the master config
         self.team_config[name] = self.current_member
+        
+        # Update list item display text
+        items = self.list_members.selectedItems()
+        if items:
+            display_name = f"{name} 🔒" if is_locked else name
+            items[0].setText(display_name)
         
     # Remove add_member / remove_member methods as they are no longer used
     def add_member(self): pass

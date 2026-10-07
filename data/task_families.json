@@ -50,18 +50,18 @@
                 ]
             },
             {
-                "name": "Teaching Intermediate Advanced Wednesday",
+                "name": "Teaching Intermediate Advanced Thursday",
                 "tasks": [
-                    "Conducting the lesson: Intermediate / Advanced - Wednesday"
+                    "Conducting the lesson: Intermediate / Advanced - Thursday"
                 ],
                 "exclusive": [
-                    "Registration Intermediate Advanced Wednesday",
-                    "Photographer Wednesday",
-                    "Wednesday Milonga Installation",
-                    "Teaching Intermediate Bridge Course Wednesday",
-                    "Registration Intermediate Close Embrace Wednesday",
-                    "Registration Intermediate Technique Wednesday",
-                    "Registration Intermediate Bridge Course Wednesday"
+                    "Thursday Milonga Installation",
+                    "Registration Intermediate Close Embrace Thursday",
+                    "Registration Intermediate Technique Thursday",
+                    "Registration Intermediate Advanced Thursday",
+                    "Registration Intermediate Bridge Course Thursday",
+                    "Photographer Thursday",
+                    "Teaching Intermediate Bridge Course Thursday"
                 ],
                 "PriorityAssignees": [
                     "Yulia Talybova"
@@ -69,22 +69,26 @@
                 "leader-group-count": 1,
                 "follower-group-count": 1,
                 "any-group-count": 0,
-                "unfilled_multiplier": 5.0
+                "unfilled_multiplier": 5.0,
+                "soft_exclusive": [
+                    "Teaching Intermediate Close Embrace Thursday",
+                    "Teaching Beginners Thursday"
+                ]
             },
             {
-                "name": "Teaching Intermediate Close Embrace Wednesday",
+                "name": "Teaching Intermediate Close Embrace Thursday",
                 "tasks": [
-                    "Conducting the lesson: Intermediate / Close Embrace - Wednesday"
+                    "Conducting the lesson: Intermediate / Close Embrace - Thursday"
                 ],
                 "exclusive": [
-                    "Deistalling the Venue + Cleaning - Wednesday",
-                    "Registration Beginners Wednesday",
-                    "Third Registrator Wednesday",
-                    "Registration Intermediate Close Embrace Wednesday",
-                    "Photographer Wednesday",
-                    "Wednesday Milonga Installation",
-                    "Registration Intermediate Bridge Course Wednesday",
-                    "Teaching Intermediate Technique Wednesday"
+                    "Thursday Milonga Installation",
+                    "Teaching Intermediate Technique Thursday",
+                    "Registration Intermediate Close Embrace Thursday",
+                    "Registration Beginners Thursday",
+                    "Third Registrator Thursday",
+                    "Registration Intermediate Bridge Course Thursday",
+                    "Photographer Thursday",
+                    "Deistalling the Venue + Cleaning - Thursday"
                 ],
                 "PriorityAssignees": [
                     "Martyna Gosz",
@@ -95,24 +99,26 @@
                 "any-group-count": 0,
                 "unfilled_multiplier": 5.0,
                 "soft_exclusive": [
-                    "Take Care of Newcomers - Wednesday",
-                    "Assisting Beginners Wednesday"
+                    "Take Care of Newcomers - Thursday",
+                    "Assisting Beginners Thursday",
+                    "Teaching Intermediate Advanced Thursday",
+                    "Teaching Beginners Thursday"
                 ]
             },
             {
-                "name": "Teaching Beginners Wednesday",
+                "name": "Teaching Beginners Thursday",
                 "tasks": [
-                    "Conducting the lesson: Beginners - Wednesday"
+                    "Conducting the lesson: Beginners - Thursday"
                 ],
                 "exclusive": [
-                    "Teaching Intermediate Bridge Course Wednesday",
-                    "Photographer Wednesday",
-                    "Registration Beginners Wednesday",
-                    "Wednesday Milonga Installation",
-                    "Third Registrator Wednesday",
-                    "Teaching Intermediate Technique Wednesday",
-                    "Assisting Beginners Wednesday",
-                    "Take Care of Newcomers - Wednesday"
+                    "Thursday Milonga Installation",
+                    "Teaching Intermediate Technique Thursday",
+                    "Registration Beginners Thursday",
+                    "Take Care of Newcomers - Thursday",
+                    "Third Registrator Thursday",
+                    "Assisting Beginners Thursday",
+                    "Photographer Thursday",
+                    "Teaching Intermediate Bridge Course Thursday"
                 ],
                 "PriorityAssignees": [
                     "Sylwia Woźniak"
@@ -122,7 +128,9 @@
                 "any-group-count": 0,
                 "unfilled_multiplier": 5.0,
                 "soft_exclusive": [
-                    "Wednesday Food Supply"
+                    "Teaching Intermediate Close Embrace Thursday",
+                    "Teaching Intermediate Advanced Thursday",
+                    "Thursday Food Supply"
                 ]
             },
             {
@@ -135,7 +143,7 @@
                 "leader-group-count": 1,
                 "follower-group-count": 1,
                 "any-group-count": 0,
-                "unfilled_multiplier": 5.0,
+                "unfilled_multiplier": 1.0,
                 "soft_exclusive": [
                     "Teaching Guided Practice"
                 ]
@@ -152,7 +160,7 @@
                 "leader-group-count": 0,
                 "follower-group-count": 0,
                 "any-group-count": 1,
-                "unfilled_multiplier": 5.0,
+                "unfilled_multiplier": 1.0,
                 "soft_exclusive": [
                     "Teaching Free Beginners"
                 ]
@@ -205,17 +213,17 @@
                 ]
             },
             {
-                "name": "Assisting Beginners Wednesday",
+                "name": "Assisting Beginners Thursday",
                 "tasks": [
-                    "Assisting the lesson: Beginners - Wednesday"
+                    "Assisting the lesson: Beginners - Thursday"
                 ],
                 "exclusive": [
-                    "Take Care of Newcomers - Wednesday",
-                    "Teaching Beginners Wednesday",
-                    "Third Registrator Wednesday",
-                    "Photographer Wednesday",
-                    "Wednesday Milonga Installation",
-                    "Teaching Intermediate Bridge Course Wednesday"
+                    "Take Care of Newcomers - Thursday",
+                    "Teaching Beginners Thursday",
+                    "Third Registrator Thursday",
+                    "Photographer Thursday",
+                    "Thursday Milonga Installation",
+                    "Teaching Intermediate Bridge Course Thursday"
                 ],
                 "PriorityAssignees": [],
                 "leader-group-count": 1,
@@ -223,21 +231,21 @@
                 "any-group-count": 0,
                 "unfilled_multiplier": 2.0,
                 "soft_exclusive": [
-                    "Teaching Intermediate Close Embrace Wednesday",
-                    "Wednesday Food Supply"
+                    "Teaching Intermediate Close Embrace Thursday",
+                    "Thursday Food Supply"
                 ]
             },
             {
-                "name": "Take Care of Newcomers - Wednesday",
+                "name": "Take Care of Newcomers - Thursday",
                 "tasks": [
-                    "Take Care of Newcomers - Wednesday"
+                    "Take Care of Newcomers - Thursday"
                 ],
                 "exclusive": [
-                    "Teaching Beginners Wednesday",
-                    "Photographer Wednesday",
-                    "Wednesday Milonga Installation",
-                    "Assisting Beginners Wednesday",
-                    "Teaching Intermediate Bridge Course Wednesday"
+                    "Teaching Beginners Thursday",
+                    "Photographer Thursday",
+                    "Thursday Milonga Installation",
+                    "Assisting Beginners Thursday",
+                    "Teaching Intermediate Bridge Course Thursday"
                 ],
                 "PriorityAssignees": [],
                 "leader-group-count": 0,
@@ -245,9 +253,9 @@
                 "any-group-count": 1,
                 "unfilled_multiplier": 2.0,
                 "soft_exclusive": [
-                    "Teaching Intermediate Close Embrace Wednesday",
-                    "Wednesday Food Supply",
-                    "Third Registrator Wednesday"
+                    "Teaching Intermediate Close Embrace Thursday",
+                    "Thursday Food Supply",
+                    "Third Registrator Thursday"
                 ]
             }
         ]
@@ -256,35 +264,35 @@
         "name": "Registration",
         "groups": [
             {
-                "name": "Third Registrator Wednesday",
+                "name": "Third Registrator Thursday",
                 "tasks": [
-                    "Registrations: Beginners - Wednesday"
+                    "Registrations: Beginners - Thursday"
                 ],
                 "exclusive": [
-                    "Teaching Intermediate Bridge Course Wednesday",
-                    "Teaching Beginners Wednesday",
-                    "Teaching Intermediate Close Embrace Wednesday",
-                    "Registration Beginners Wednesday",
-                    "Wednesday Milonga Installation",
-                    "Assisting Beginners Wednesday"
+                    "Teaching Intermediate Bridge Course Thursday",
+                    "Teaching Beginners Thursday",
+                    "Teaching Intermediate Close Embrace Thursday",
+                    "Registration Beginners Thursday",
+                    "Thursday Milonga Installation",
+                    "Assisting Beginners Thursday"
                 ],
                 "PriorityAssignees": [],
                 "leader-group-count": 0,
                 "follower-group-count": 0,
                 "any-group-count": 1,
                 "soft_exclusive": [
-                    "Take Care of Newcomers - Wednesday"
+                    "Take Care of Newcomers - Thursday"
                 ]
             },
             {
-                "name": "Registration Intermediate Advanced Wednesday",
+                "name": "Registration Intermediate Advanced Thursday",
                 "tasks": [
-                    "Registrations: Intermediate / Advanced - Wednesday"
+                    "Registrations: Intermediate / Advanced - Thursday"
                 ],
                 "exclusive": [
-                    "Teaching Intermediate Bridge Course Wednesday",
-                    "Teaching Intermediate Advanced Wednesday",
-                    "Teaching Intermediate Technique Wednesday"
+                    "Teaching Intermediate Bridge Course Thursday",
+                    "Teaching Intermediate Advanced Thursday",
+                    "Teaching Intermediate Technique Thursday"
                 ],
                 "PriorityAssignees": [],
                 "leader-group-count": 0,
@@ -293,17 +301,17 @@
                 "soft_exclusive": []
             },
             {
-                "name": "Registration Intermediate Close Embrace Wednesday",
+                "name": "Registration Intermediate Close Embrace Thursday",
                 "tasks": [
-                    "Registrations: Intermediate / Close Embrace - Wednesday"
+                    "Registrations: Intermediate / Close Embrace - Thursday"
                 ],
                 "exclusive": [
-                    "Teaching Intermediate Bridge Course Wednesday",
-                    "Teaching Intermediate Close Embrace Wednesday",
-                    "Teaching Intermediate Advanced Wednesday",
-                    "Teaching Intermediate Technique Wednesday",
-                    "Deistalling the Venue + Cleaning - Wednesday",
-                    "Deinstalling the Venue + Cleaning - Wednesday"
+                    "Teaching Intermediate Bridge Course Thursday",
+                    "Teaching Intermediate Close Embrace Thursday",
+                    "Teaching Intermediate Advanced Thursday",
+                    "Teaching Intermediate Technique Thursday",
+                    "Deistalling the Venue + Cleaning - Thursday",
+                    "Deinstalling the Venue + Cleaning - Thursday"
                 ],
                 "PriorityAssignees": [],
                 "leader-group-count": 0,
@@ -342,14 +350,14 @@
                 "soft_exclusive": []
             },
             {
-                "name": "Registration Beginners Wednesday",
+                "name": "Registration Beginners Thursday",
                 "tasks": [
-                    "Registrations: Beginners - Wednesday"
+                    "Registrations: Beginners - Thursday"
                 ],
                 "exclusive": [
-                    "Third Registrator Wednesday",
-                    "Teaching Beginners Wednesday",
-                    "Teaching Intermediate Close Embrace Wednesday"
+                    "Third Registrator Thursday",
+                    "Teaching Beginners Thursday",
+                    "Teaching Intermediate Close Embrace Thursday"
                 ],
                 "PriorityAssignees": [],
                 "leader-group-count": 0,
@@ -384,26 +392,26 @@
                 ]
             },
             {
-                "name": "Wednesday Food Supply",
+                "name": "Thursday Food Supply",
                 "tasks": [
-                    "Food Supply - Wednesday"
+                    "Food Supply - Thursday"
                 ],
                 "exclusive": [
-                    "Teaching Intermediate Technique Wednesday",
-                    "Teaching Intermediate Bridge Course Wednesday",
-                    "Deistalling the Venue + Cleaning - Wednesday"
+                    "Teaching Intermediate Technique Thursday",
+                    "Teaching Intermediate Bridge Course Thursday",
+                    "Deistalling the Venue + Cleaning - Thursday"
                 ],
                 "PriorityAssignees": [],
                 "leader-group-count": 0,
                 "follower-group-count": 0,
                 "any-group-count": 1,
                 "soft_exclusive": [
-                    "Photographer Wednesday",
-                    "DJ Wednesday",
-                    "Assisting Beginners Wednesday",
-                    "Take Care of Newcomers - Wednesday",
-                    "Wednesday Installation",
-                    "Teaching Beginners Wednesday"
+                    "Photographer Thursday",
+                    "DJ Thursday",
+                    "Assisting Beginners Thursday",
+                    "Take Care of Newcomers - Thursday",
+                    "Thursday Installation",
+                    "Teaching Beginners Thursday"
                 ]
             }
         ]
@@ -491,6 +499,21 @@
                 "follower-group-count": 0,
                 "any-group-count": 1,
                 "soft_exclusive": []
+            },
+            {
+                "name": "Sunday MC",
+                "tasks": [
+                    "Master of Ceremony - Sunday"
+                ],
+                "exclusive": [],
+                "PriorityAssignees": [],
+                "leader-group-count": 0,
+                "follower-group-count": 0,
+                "any-group-count": 1,
+                "unfilled_multiplier": 1.0,
+                "soft_exclusive": [
+                    "DJ Sunday"
+                ]
             }
         ]
     },
@@ -511,28 +534,30 @@
                 "follower-group-count": 0,
                 "any-group-count": 1,
                 "soft_exclusive": [
-                    "Tuesday Installation",
                     "Tuesday Food Supply",
+                    "Tuesday Installation",
+                    "Tuesday MC",
                     "Photographer Tuesday"
                 ]
             },
             {
-                "name": "DJ Wednesday",
+                "name": "DJ Thursday",
                 "tasks": [
-                    "DJ - Wednesday"
+                    "DJ - Thursday"
                 ],
                 "exclusive": [
-                    "Wednesday Milonga Installation",
-                    "Deistalling the Venue + Cleaning - Wednesday"
+                    "Deistalling the Venue + Cleaning - Thursday",
+                    "Thursday Milonga Installation"
                 ],
                 "PriorityAssignees": [],
                 "leader-group-count": 0,
                 "follower-group-count": 0,
                 "any-group-count": 1,
                 "soft_exclusive": [
-                    "Wednesday Food Supply",
-                    "Wednesday Installation",
-                    "Photographer Wednesday"
+                    "Thursday Food Supply",
+                    "Photographer Thursday",
+                    "Thursday MC",
+                    "Thursday Installation"
                 ]
             },
             {
@@ -541,8 +566,8 @@
                     "DJ - Sunday"
                 ],
                 "exclusive": [
-                    "Sunday Registrations 19:30",
                     "Food Supply Sunday",
+                    "Sunday Registrations 19:30",
                     "Sunday Registrations 18:00"
                 ],
                 "PriorityAssignees": [],
@@ -550,7 +575,9 @@
                 "follower-group-count": 0,
                 "any-group-count": 1,
                 "unfilled_multiplier": 1.0,
-                "soft_exclusive": []
+                "soft_exclusive": [
+                    "Sunday MC"
+                ]
             }
         ]
     },
@@ -574,22 +601,22 @@
                 ]
             },
             {
-                "name": "Deinstalling the Venue + Cleaning - Wednesday",
+                "name": "Deinstalling the Venue + Cleaning - Thursday",
                 "tasks": [
-                    "Deinstalling the Venue + Cleaning - Wednesday"
+                    "Deinstalling the Venue + Cleaning - Thursday"
                 ],
                 "exclusive": [
-                    "Teaching Intermediate Bridge Course Wednesday",
-                    "Registration Intermediate Bridge Course Wednesday",
-                    "Wednesday Milonga Installation",
-                    "Registration Intermediate Close Embrace Wednesday"
+                    "Teaching Intermediate Bridge Course Thursday",
+                    "Registration Intermediate Bridge Course Thursday",
+                    "Thursday Milonga Installation",
+                    "Registration Intermediate Close Embrace Thursday"
                 ],
                 "PriorityAssignees": [],
                 "leader-group-count": 1,
                 "follower-group-count": 0,
                 "any-group-count": 1,
                 "soft_exclusive": [
-                    "Wednesday Installation"
+                    "Thursday Installation"
                 ]
             },
             {
@@ -629,28 +656,28 @@
                 ]
             },
             {
-                "name": "Photographer Wednesday",
+                "name": "Photographer Thursday",
                 "tasks": [
-                    "Photographer / Videomaker - Wednesday"
+                    "Photographer / Videomaker - Thursday"
                 ],
                 "exclusive": [
-                    "Teaching Intermediate Close Embrace Wednesday",
-                    "Teaching Intermediate Technique Wednesday",
-                    "Registration Intermediate Technique Wednesday",
-                    "Take Care of Newcomers - Wednesday",
-                    "Assisting Beginners Wednesday",
-                    "Registration Intermediate Bridge Course Wednesday",
-                    "Teaching Intermediate Bridge Course Wednesday",
-                    "Teaching Beginners Wednesday",
-                    "Teaching Intermediate Advanced Wednesday"
+                    "Teaching Intermediate Close Embrace Thursday",
+                    "Teaching Intermediate Technique Thursday",
+                    "Registration Intermediate Technique Thursday",
+                    "Take Care of Newcomers - Thursday",
+                    "Assisting Beginners Thursday",
+                    "Registration Intermediate Bridge Course Thursday",
+                    "Teaching Intermediate Bridge Course Thursday",
+                    "Teaching Beginners Thursday",
+                    "Teaching Intermediate Advanced Thursday"
                 ],
                 "PriorityAssignees": [],
                 "leader-group-count": 0,
                 "follower-group-count": 0,
                 "any-group-count": 1,
                 "soft_exclusive": [
-                    "Wednesday Food Supply",
-                    "DJ Wednesday"
+                    "Thursday Food Supply",
+                    "DJ Thursday"
                 ]
             }
         ]
@@ -675,9 +702,9 @@
                 ]
             },
             {
-                "name": "Wednesday Installation",
+                "name": "Thursday Installation",
                 "tasks": [
-                    "Installing the Venue - Wednesday"
+                    "Installing the Venue - Thursday"
                 ],
                 "exclusive": [],
                 "PriorityAssignees": [],
@@ -685,9 +712,9 @@
                 "follower-group-count": 0,
                 "any-group-count": 1,
                 "soft_exclusive": [
-                    "DJ Wednesday",
-                    "Wednesday Food Supply",
-                    "Deinstalling the Venue + Cleaning - Wednesday"
+                    "DJ Thursday",
+                    "Thursday Food Supply",
+                    "Deinstalling the Venue + Cleaning - Thursday"
                 ]
             }
         ]
@@ -707,6 +734,41 @@
                 "leader-group-count": 0,
                 "follower-group-count": 0,
                 "any-group-count": 1
+            }
+        ]
+    },
+    {
+        "name": "MCing",
+        "groups": [
+            {
+                "name": "Tuesday MC",
+                "tasks": [
+                    "Master of Ceremony - Tuesday"
+                ],
+                "exclusive": [],
+                "PriorityAssignees": [],
+                "leader-group-count": 0,
+                "follower-group-count": 0,
+                "any-group-count": 1,
+                "unfilled_multiplier": 1.0,
+                "soft_exclusive": [
+                    "DJ Tuesday"
+                ]
+            },
+            {
+                "name": "Thursday MC",
+                "tasks": [
+                    "Master of Ceremony - Thursday"
+                ],
+                "exclusive": [],
+                "PriorityAssignees": [],
+                "leader-group-count": 0,
+                "follower-group-count": 0,
+                "any-group-count": 1,
+                "unfilled_multiplier": 1.0,
+                "soft_exclusive": [
+                    "DJ Thursday"
+                ]
             }
         ]
     }

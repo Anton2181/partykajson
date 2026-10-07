@@ -661,6 +661,7 @@ def process_groups(tasks_list, task_families, team_members):
             "filtered_priority_candidates_list": [],
             "effort": t.get('effort', 0.0)
         }
+        finalize_candidate_lists(new_group, member_map)
         groups_output.append(new_group)
         groups_by_day[(week, day)].append(new_group)
         groups_by_family_week[(t['name'], week)].append(new_group) 
@@ -932,18 +933,23 @@ def resolve_priority_deadlocks(groups, prohibited_pairs=[]):
                             g['note'] = note
 
 def finalize_candidate_lists(group, member_map, group_def = None):
-    # Role Filtering
+    # Role Filtering & Lock Check
     role = group['role']
     intersected = set(group['candidates_list'])
+    assignee = group.get('assignee')
     
     role_filtered = []
     for c_name in intersected:
         mem = member_map.get(c_name)
         if not mem: continue
         
+        # If person is locked and NOT the explicit manual assignee of this group, skip from auto candidates
+        if mem.get('locked', False) and c_name != assignee:
+            continue
+
         is_leader = (mem['role'] == 'leader')
         is_follower = (mem['role'] == 'follower')
-        is_both = mem['both']
+        is_both = mem.get('both', False)
         
         keep = False
         if role == 'any':
@@ -967,13 +973,10 @@ def finalize_candidate_lists(group, member_map, group_def = None):
         
     if priority_assignees:
         p_set = set(priority_assignees)
-        p_list = list(intersected.intersection(p_set))
+        p_list = [c for c in intersected.intersection(p_set) if not member_map.get(c, {}).get('locked', False) or c == assignee]
         group["priority_candidates_list"] = sorted(p_list)
         
-        fp_list = list(set(role_filtered).intersection(p_set))
-        
-        # Removed inline relaxation.
-        
+        fp_list = [c for c in set(role_filtered).intersection(p_set) if not member_map.get(c, {}).get('locked', False) or c == assignee]
         group["filtered_priority_candidates_list"] = sorted(fp_list)
     else:
         group["priority_candidates_list"] = []

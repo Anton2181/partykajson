@@ -243,10 +243,10 @@ def get_raw_topics(raw_df: pd.DataFrame, week_num: int) -> dict:
         # Map task names to our keys
         if "Beginner / Intermediate - Tuesday" in task_name:
             topics["beginner_tue"] = topic
-        elif "Intermediate / Close Embrace - Wednesday" in task_name:
-            topics["int_technique_wed"] = topic
-        elif "Beginners - Wednesday" in task_name:
-            topics["beginner_wed"] = topic
+        elif "Intermediate / Close Embrace - Thursday" in task_name or "Intermediate / Close Embrace - Wednesday" in task_name:
+            topics["int_technique_thu"] = topic
+        elif "Beginners - Thursday" in task_name or "Beginners - Wednesday" in task_name:
+            topics["beginner_thu"] = topic
 
     return topics
 
@@ -349,18 +349,17 @@ def build_tuesday_section(roles: dict, topics: dict, sheet_topics: dict, week: i
     return "\n".join(lines)
 
 
-def build_wednesday_section(
+def build_thursday_section(
     roles: dict, topics: dict, sheet_topics: dict, week: int
 ) -> str:
-    """Build the Wednesday section of the summary."""
+    """Build the Thursday section of the summary."""
     lines = []
 
     # --- Intermediate / Advanced class ---
-    teachers = roles.get("Teaching Intermediate Advanced Wednesday", [])
+    teachers = roles.get("Teaching Intermediate Advanced Thursday", []) or roles.get("Teaching Intermediate Advanced Wednesday", [])
     if teachers:
         teacher_str = pair_names(teachers)
         topic_str = ""
-        # Int/Adv Wed topic from Google Sheets
         ia_topic = sheet_topics.get("int_adv_wed", {}).get(week, "")
         if ia_topic:
             topic_str = f" / Topic of the Lesson: {ia_topic}"
@@ -370,12 +369,11 @@ def build_wednesday_section(
         lines.append("")
 
     # --- Intermediate class (Close Embrace / Technique) ---
-    teachers = roles.get("Teaching Intermediate Close Embrace Wednesday", [])
+    teachers = roles.get("Teaching Intermediate Close Embrace Thursday", []) or roles.get("Teaching Intermediate Close Embrace Wednesday", [])
     if teachers:
         teacher_str = pair_names(teachers)
         topic_str = ""
-        # Int Technique topic from raw CSV first, then sheets
-        int_topic = topics.get("int_technique_wed", "")
+        int_topic = topics.get("int_technique_thu", "") or topics.get("int_technique_wed", "")
         if not int_topic:
             int_topic = sheet_topics.get("int_technique_wed", {}).get(week, "")
         if int_topic:
@@ -386,12 +384,11 @@ def build_wednesday_section(
         lines.append("")
 
     # --- Beginner class ---
-    teachers = roles.get("Teaching Beginners Wednesday", [])
+    teachers = roles.get("Teaching Beginners Thursday", []) or roles.get("Teaching Beginners Wednesday", [])
     if teachers:
         teacher_str = pair_names(teachers)
         topic_str = ""
-        # Beginner Wed topic from raw CSV first, then sheets
-        beg_topic = topics.get("beginner_wed", "")
+        beg_topic = topics.get("beginner_thu", "") or topics.get("beginner_wed", "")
         if not beg_topic:
             beg_topic = sheet_topics.get("beginner_wed", {}).get(week, "")
         if beg_topic:
@@ -399,7 +396,7 @@ def build_wednesday_section(
         lines.append(f"Beginner class with {teacher_str}{topic_str}")
 
         # Assistants
-        assistants = roles.get("Assisting Beginners Wednesday", [])
+        assistants = roles.get("Assisting Beginners Thursday", []) or roles.get("Assisting Beginners Wednesday", [])
         if assistants:
             lines.append(f"Assistants: {pair_names(assistants)}")
 
@@ -408,16 +405,18 @@ def build_wednesday_section(
         lines.append("")
 
     # Practice + DJ
-    lines.append("After the lesson will be the usual Practice until Midnight + AFTERPARTY!")
-    lines.append("")
+    if teachers or roles.get("DJ Thursday"):
+        lines.append("After the lesson will be the usual Practice until Midnight + AFTERPARTY!")
+        lines.append("")
 
-    djs = roles.get("DJ Wednesday", [])
+    djs = roles.get("DJ Thursday", []) or roles.get("DJ Wednesday", [])
     if djs:
         lines.append(f"DJ: {pair_names(djs)}")
-    else:
+    elif teachers:
         lines.append("DJ: [TBD]")
 
-    return "\n".join(lines)
+    res = "\n".join(lines).strip()
+    return res if res else "NO PRACTICE"
 
 
 def build_sunday_section(roles: dict) -> str:
@@ -480,12 +479,12 @@ def build_week_summary(
 
     # --- WEDNESDAY ---
     sections.append("**WEDNESDAY**")
-    sections.append(build_wednesday_section(roles, csv_topics, sheet_topics, week_num))
+    sections.append("NO PRACTICE")
     sections.append("")
 
     # --- THURSDAY ---
     sections.append("**THURSDAY**")
-    sections.append("NO PRACTICE")
+    sections.append(build_thursday_section(roles, csv_topics, sheet_topics, week_num))
     sections.append("")
 
     # --- FRIDAY ---

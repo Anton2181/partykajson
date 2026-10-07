@@ -15,7 +15,7 @@
     ],
     "time_limit_seconds": 0,
     "scope": {
-        "month": "June",
+        "month": "October",
         "year": 2026
     },
     "penalty_ratio": 10,
@@ -30,9 +30,9 @@
         "Role Diversity (Assignments in each capable family)",
         "Preferred Pair",
         "Multi-Day General (Weekday+Sunday)",
+        "Cooldown (Adjacent Weeks)",
         "Inefficient Day (< 2 Tasks)",
-        "Effort Equalization",
-        "Cooldown (Adjacent Weeks)"
+        "Effort Equalization"
     ],
     "disabled_rules": [],
     "preferred_pairs": [
@@ -57,10 +57,6 @@
         [
             "Sergey Reginya",
             "Alicja Nowak"
-        ],
-        [
-            "Sergey Reginya",
-            "Maria Merchel"
         ],
         [
             "Sergey Reginya",

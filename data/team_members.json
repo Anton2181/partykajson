@@ -12,12 +12,6 @@
         "board": true
     },
     {
-        "name": "Aleksander Nowak",
-        "role": "leader",
-        "both": false,
-        "board": false
-    },
-    {
         "name": "Damian Bartosiewicz",
         "role": "leader",
         "both": false,
@@ -33,12 +27,6 @@
         "name": "Michał Dziedziniewicz",
         "role": "leader",
         "both": false,
-        "board": false
-    },
-    {
-        "name": "Maria Merchel",
-        "role": "follower",
-        "both": true,
         "board": false
     },
     {
@@ -96,10 +84,11 @@
         "board": true
     },
     {
-        "name": "Iana Kain",
-        "role": "follower",
+        "board": false,
         "both": false,
-        "board": false
+        "locked": true,
+        "name": "Iana Kain",
+        "role": "follower"
     },
     {
         "name": "Julia Borychowska",
@@ -126,16 +115,18 @@
         "board": false
     },
     {
-        "name": "Ivan Shyika",
-        "role": "leader",
+        "board": false,
         "both": false,
-        "board": false
+        "locked": false,
+        "name": "Ivan Shyika",
+        "role": "leader"
     },
     {
-        "name": "Karol Rafalski",
-        "role": "leader",
+        "board": false,
         "both": false,
-        "board": false
+        "locked": true,
+        "name": "Karol Rafalski",
+        "role": "leader"
     },
     {
         "name": "Maciej Domosud",
@@ -158,18 +149,6 @@
     {
         "name": "Marta Sierant",
         "role": "follower",
-        "both": false,
-        "board": false
-    },
-    {
-        "name": "Mikhail Ashurov",
-        "role": "leader",
-        "both": false,
-        "board": false
-    },
-    {
-        "name": "Mikołaj Sperkowski",
-        "role": "leader",
         "both": false,
         "board": false
     }

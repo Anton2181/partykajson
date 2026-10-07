@@ -261,8 +261,23 @@ def process_schedule(jan_df, tasks_data, calendar_data):
         capable_candidates = task_candidate_map.get(task_norm_name, set())
         
         if is_null_day or day is None:
-             eligible_candidates = list(capable_candidates)
-             eligible_candidates.sort()
+            available_candidates = set()
+            if week:
+                week_key = f"Week {week}"
+                if week_key in calendar_data:
+                    # Collect all candidates available at any time during this week
+                    for day_key, day_data in calendar_data[week_key].items():
+                        if "time_slots" in day_data:
+                            for slot_candidates in day_data["time_slots"].values():
+                                available_candidates.update(slot_candidates)
+            
+            if week and f"Week {week}" in calendar_data:
+                if capable_candidates and available_candidates:
+                    eligible_candidates = list(capable_candidates.intersection(available_candidates))
+                else:
+                    eligible_candidates = []
+            else:
+                eligible_candidates = list(capable_candidates)
         else:
             # 2. Get candidates available at this time
             available_candidates = set()
@@ -288,17 +303,17 @@ def process_schedule(jan_df, tasks_data, calendar_data):
             elif not available_candidates:
                  pass
 
-            # Force Assignee Override: If manually assigned, they MUST be a candidate
-            if assignee and assignee not in eligible_candidates:
-                # Add if they are at least technically capable (in task definition)? 
-                # Or force even if not capable? 
-                # User request: "Manual assignments... take precedent over time/task unavailability"
-                # This implies "time" (available) and "task" (capable?) or just "task unavailability" meaning "busy elsewhere"?
-                # Usually "task unavailability" implies capability.
-                # But safer to assume if user types a name, they want that person.
-                eligible_candidates.append(assignee)
-            
-            eligible_candidates.sort()
+        # Force Assignee Override: If manually assigned, they MUST be a candidate
+        if assignee and assignee not in eligible_candidates:
+            # Add if they are at least technically capable (in task definition)? 
+            # Or force even if not capable? 
+            # User request: "Manual assignments... take precedent over time/task unavailability"
+            # This implies "time" (available) and "task" (capable?) or just "task unavailability" meaning "busy elsewhere"?
+            # Usually "task unavailability" implies capability.
+            # But safer to assume if user types a name, they want that person.
+            eligible_candidates.append(assignee)
+        
+        eligible_candidates.sort()
 
         task_entry = {
             "id": task_id,
