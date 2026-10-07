@@ -86,7 +86,7 @@
     {
         "board": false,
         "both": false,
-        "locked": true,
+        "locked": false,
         "name": "Iana Kain",
         "role": "follower"
     },
@@ -124,7 +124,7 @@
     {
         "board": false,
         "both": false,
-        "locked": true,
+        "locked": false,
         "name": "Karol Rafalski",
         "role": "leader"
     },
