@@ -170,6 +170,13 @@ def export_csv_for_month(source_prefix=None):
             # Use regex to replace newlines/carriage returns
             jan_df[col] = jan_df[col].replace(r'[\r\n]+', ' ', regex=True)
 
+    # Normalize Week column name if needed
+    if 'Week' not in jan_df.columns:
+        if 'Fd' in jan_df.columns:
+            jan_df = jan_df.rename(columns={'Fd': 'Week'})
+        elif len(jan_df.columns) > 0 and str(jan_df.columns[0]).strip().lower() in ['fd', 'tydzien', 'tydzień']:
+            jan_df = jan_df.rename(columns={jan_df.columns[0]: 'Week'})
+
     # Format Week column to remove decimals (18.0 -> 18)
     if 'Week' in jan_df.columns:
         def fmt_week(x):

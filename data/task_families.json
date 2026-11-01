@@ -13,10 +13,7 @@
                     "Photographer Tuesday",
                     "Registration Advanced Tuesday"
                 ],
-                "PriorityAssignees": [
-                    "Daniele Donzello",
-                    "Yulia Talybova"
-                ],
+                "PriorityAssignees": [],
                 "leader-group-count": 1,
                 "follower-group-count": 1,
                 "any-group-count": 0,
@@ -120,9 +117,7 @@
                     "Photographer Thursday",
                     "Teaching Intermediate Bridge Course Thursday"
                 ],
-                "PriorityAssignees": [
-                    "Sylwia Woźniak"
-                ],
+                "PriorityAssignees": [],
                 "leader-group-count": 1,
                 "follower-group-count": 1,
                 "any-group-count": 0,
@@ -131,38 +126,6 @@
                     "Teaching Intermediate Close Embrace Thursday",
                     "Teaching Intermediate Advanced Thursday",
                     "Thursday Food Supply"
-                ]
-            },
-            {
-                "name": "Teaching Free Beginners",
-                "tasks": [
-                    "Conducting the lesson: Free Beginners - Monday"
-                ],
-                "exclusive": [],
-                "PriorityAssignees": [],
-                "leader-group-count": 1,
-                "follower-group-count": 1,
-                "any-group-count": 0,
-                "unfilled_multiplier": 1.0,
-                "soft_exclusive": [
-                    "Teaching Guided Practice"
-                ]
-            },
-            {
-                "name": "Teaching Guided Practice",
-                "tasks": [
-                    "Conducting the Guided Practice - Monday"
-                ],
-                "exclusive": [],
-                "PriorityAssignees": [
-                    "Maciek Oficialski"
-                ],
-                "leader-group-count": 0,
-                "follower-group-count": 0,
-                "any-group-count": 1,
-                "unfilled_multiplier": 1.0,
-                "soft_exclusive": [
-                    "Teaching Free Beginners"
                 ]
             }
         ]
@@ -279,10 +242,11 @@
                 "PriorityAssignees": [],
                 "leader-group-count": 0,
                 "follower-group-count": 0,
-                "any-group-count": 1,
+                "any-group-count": 0,
                 "soft_exclusive": [
                     "Take Care of Newcomers - Thursday"
-                ]
+                ],
+                "unfilled_multiplier": 1.0
             },
             {
                 "name": "Registration Intermediate Advanced Thursday",
@@ -345,7 +309,7 @@
                 "PriorityAssignees": [],
                 "leader-group-count": 0,
                 "follower-group-count": 0,
-                "any-group-count": 2,
+                "any-group-count": 1,
                 "unfilled_multiplier": 1.0,
                 "soft_exclusive": []
             },
@@ -559,25 +523,6 @@
                     "Thursday MC",
                     "Thursday Installation"
                 ]
-            },
-            {
-                "name": "DJ Sunday",
-                "tasks": [
-                    "DJ - Sunday"
-                ],
-                "exclusive": [
-                    "Food Supply Sunday",
-                    "Sunday Registrations 19:30",
-                    "Sunday Registrations 18:00"
-                ],
-                "PriorityAssignees": [],
-                "leader-group-count": 0,
-                "follower-group-count": 0,
-                "any-group-count": 1,
-                "unfilled_multiplier": 1.0,
-                "soft_exclusive": [
-                    "Sunday MC"
-                ]
             }
         ]
     },
@@ -692,14 +637,15 @@
                 ],
                 "exclusive": [],
                 "PriorityAssignees": [],
-                "leader-group-count": 1,
+                "leader-group-count": 0,
                 "follower-group-count": 0,
                 "any-group-count": 1,
                 "soft_exclusive": [
                     "DJ Tuesday",
                     "Tuesday Food Supply",
                     "Deinstalling the Venue + Cleaning - Tuesday"
-                ]
+                ],
+                "unfilled_multiplier": 1.0
             },
             {
                 "name": "Thursday Installation",
@@ -708,14 +654,15 @@
                 ],
                 "exclusive": [],
                 "PriorityAssignees": [],
-                "leader-group-count": 1,
+                "leader-group-count": 0,
                 "follower-group-count": 0,
                 "any-group-count": 1,
                 "soft_exclusive": [
                     "DJ Thursday",
                     "Thursday Food Supply",
                     "Deinstalling the Venue + Cleaning - Thursday"
-                ]
+                ],
+                "unfilled_multiplier": 1.0
             }
         ]
     },

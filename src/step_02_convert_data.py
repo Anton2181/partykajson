@@ -158,6 +158,10 @@ def process_schedule(jan_df, tasks_data, calendar_data):
     for _, row in jan_df.iterrows():
         # Clean data
         week = row.get('Week')
+        if pd.isna(week):
+            week = row.get('week')
+        if pd.isna(week):
+            week = row.get('Fd')
         if pd.notna(week) and isinstance(week, float) and week.is_integer():
             week = int(week)
             

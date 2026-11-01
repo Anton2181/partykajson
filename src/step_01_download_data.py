@@ -75,6 +75,12 @@ def download_data(target_month_str=None):
             output_dir = Path("data") / "raw"
             output_dir.mkdir(parents=True, exist_ok=True)
 
+            # Normalize Week column name if it came with typos/alternate headers
+            if "Fd" in df.columns:
+                df = df.rename(columns={"Fd": "Week"})
+            elif len(df.columns) > 0 and str(df.columns[0]).strip().lower() in ["fd", "tydzien", "tydzień"]:
+                df = df.rename(columns={df.columns[0]: "Week"})
+
             filename = output_dir / f"{name.replace(' ', '_').lower()}.csv"
             df.to_csv(filename, index=False, encoding='utf-8')
             print(f"Saved to {filename}")

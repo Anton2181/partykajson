@@ -77,6 +77,16 @@ def process_groups(tasks_list, task_families, team_members):
                         t_soft.add(name)
                         target_grp['soft_exclusive'] = list(t_soft)
 
+    # Collect all tasks that are required by at least one active group definition (count > 0)
+    active_task_names = set()
+    for fam in task_families:
+        for grp in fam.get('groups', []):
+            grp_counts = (grp.get("leader-group-count", 0) + 
+                          grp.get("follower-group-count", 0) + 
+                          grp.get("any-group-count", 0))
+            if grp_counts > 0:
+                active_task_names.update(grp.get("tasks", []))
+
     for week, day in sorted_contexts:
         # --- 1. Family-based Groups ---
         for family in task_families:
@@ -95,178 +105,20 @@ def process_groups(tasks_list, task_families, team_members):
                 total_instances = counts["leader"] + counts["follower"] + counts["any"]
                 
                 # Special Case: If counts are explicitly 0, we want to IGNORE these tasks
-                # so they don't fall through to the "Standalone" section.
+                # so they don't fall through to the "Standalone" section, UNLESS another
+                # active group definition still requires this task.
                 if total_instances == 0:
                     for task_name in required_tasks:
+                        if task_name in active_task_names:
+                            continue
                         key = (week, day, task_name)
                         if key in tasks_by_context:
                             # Mark all such tasks as "assigned" (consumed) so they are skipped later
                             for t in tasks_by_context[key]:
                                 assigned_task_ids.add(t['id'])
-                            # Optional: Remove from context map to be clean, though assigned_task_ids check is sufficient
                             del tasks_by_context[key]
                     continue
 
-                #         key = (week, day, task_name)
-                #         if key in tasks_by_context:
-                #             # Mark all such tasks as "assigned" (consumed) so they are skipped later
-                #             # This is the original content of the if block.
-                #             # The new content starts here, replacing the original `for t in ...` and `del ...`
-                #             # and then the `continue` is at the end of the new block.
-
-                # This is very confusing. The `Code Edit` shows:
-                # `if total_instances == 0: ... # Mark all such tasks as "assigned" (consumed) so they are skipped later`
-                # THEN the new block.
-                # THEN `del tasks_by_context[key]` and `continue`.
-
-                # This structure implies the new block is inserted *after* the comment,
-                # and the `del tasks_by_context[key]` and `continue` are *part of the new block*.
-                # This would mean the `if total_instances == 0` block is completely changed.
-
-                # Let's try to make the minimal change that matches the snippet.
-                # The snippet shows the new block *after* the `if total_instances == 0:` block's content,
-                # and *before* `group_repeat_counter = 0`.
-                # The `del tasks_by_context[key]` and `continue` are shown *after* the new block.
-                # This means the new block is inserted, and then the `del tasks_by_context[key]` and `continue`
-                # are *still there* from the original `if` block. This is syntactically incorrect.
-
-                # The only way for the snippet to make sense is if the new block *replaces* the content
-                # of the `if total_instances == 0:` block, and then the `del tasks_by_context[key]` and `continue`
-                # are part of the *new* block's logic.
-
-                # Let's assume the user wants to *replace* the content of the `if total_instances == 0:` block
-                # with the new "STRICT CONSUMPTION" logic, and then the `continue` applies to this new logic.
-
-                # Original `if` block:
-                # if total_instances == 0:
-                #     for task_name in required_tasks:
-                #         key = (week, day, task_name)
-                #         if key in tasks_by_context:
-                #             for t in tasks_by_context[key]:
-                #                 assigned_task_ids.add(t['id'])
-                #             # Optional: Remove from context map to be clean, though assigned_task_ids check is sufficient
-                #             del tasks_by_context[key]
-                #     continue
-
-                # The `Code Edit` shows:
-                # if total_instances == 0:
-                #     for task_name in required_tasks:
-                #         key = (week, day, task_name)
-                #         if key in tasks_by_context:
-                #             # Mark all such tasks as "assigned" (consumed) so they are skipped later
-                #        # NEW BLOCK STARTS HERE
-                #        # STRICT CONSUMPTION:
-                #        ...
-                #        # NEW BLOCK ENDS HERE
-                #                     del tasks_by_context[key] # This line is indented as if it's part of the `if key in tasks_by_context`
-                #             continue # This line is indented as if it's part of the `for task_name in required_tasks`
-
-                # This is a very tricky instruction due to indentation and `{{ ... }}` usage.
-                # The most faithful interpretation of the *textual diff* implied by the snippet
-                # is that the new block is inserted *after* the `if total_instances == 0:` block,
-                # and the `del tasks_by_context[key]` and `continue` are *moved* to be part of the new block.
-                # This would mean the original `if total_instances == 0:` block is effectively removed/replaced.
-
-                # Let's try to interpret it as:
-                # 1. The `if total_instances == 0:` block is *replaced* by the new "STRICT CONSUMPTION" logic.
-                # 2. The `continue` statement is now part of this new logic.
-
-                # This would mean the `if total_instances == 0:` condition is removed, and the "STRICT CONSUMPTION"
-                # logic runs unconditionally for every `group_def`. This seems unlikely.
-
-                # Alternative: The new block is inserted *after* the `if total_instances == 0: ... continue` block,
-                # and *before* `group_repeat_counter = 0`.
-                # But the snippet shows `del tasks_by_context[key]` and `continue` *after* the new block.
-                # This would create duplicate `del` and `continue` if the original `if` block remains.
-
-                # The most robust interpretation of the `Code Edit` snippet, considering the `{{ ... }}`
-                # and the indentation, is that the new block is inserted *after* the `if total_instances == 0:` block,
-                # and the `del tasks_by_context[key]` and `continue` shown *after* the new block are
-                # *part of the new block's logic*, and the original `if total_instances == 0:` block is *removed*.
-
-                # Let's assume the user wants to replace the `if total_instances == 0:` block's *entire content*
-                # with the new "STRICT CONSUMPTION" logic, and the `continue` is the final action of this new logic.
-
-                # This means the `if total_instances == 0:` condition itself is removed, and the new block
-                # runs unconditionally for every `group_def`. This is a significant change.
-
-                # Let's re-read: "Instruction: Mark all remaining task instances as consumed after group creation"
-                # The provided code snippet is placed *before* group creation. This contradicts the instruction.
-
-                # Given the contradiction, I will prioritize the *literal code snippet* provided,
-                # and assume the user wants to replace the content of the `if total_instances == 0:` block
-                # with the new "STRICT CONSUMPTION" logic, and the `continue` is the final action.
-                # This means the `if total_instances == 0:` condition is effectively removed,
-                # and the new consumption logic runs for all `group_def`s.
-
-                # This is the only way to make the provided `Code Edit` syntactically valid and coherent
-                # with the `del tasks_by_context[key]` and `continue` at the end of the snippet.
-
-                # Final decision: Replace the entire `if total_instances == 0: ... continue` block
-                # with the new "STRICT CONSUMPTION" block. This means the `if total_instances == 0:`
-                # condition is removed, and the new consumption logic runs for all `group_def`s.
-
-                # No, this is wrong. The `if total_instances == 0:` is a condition.
-                # The `Code Edit` shows the `if total_instances == 0:` line, then its content,
-                # then the new block, then `del tasks_by_context[key]` and `continue`.
-                # This implies the new block is *inserted* after the comment, and the `del` and `continue`
-                # are *moved* or *re-inserted* as part of the new block.
-
-                # The most faithful and syntactically correct way to interpret the diff:
-                # The new block is inserted *after* the `if total_instances == 0: ... continue` block.
-                # The `del tasks_by_context[key]` and `continue` at the end of the snippet are *redundant*
-                # or indicate the *context* of where the new block should go.
-
-                # Let's assume the `del tasks_by_context[key]` and `continue` at the end of the snippet
-                # are just context markers, and the actual change is the insertion of the "STRICT CONSUMPTION"
-                # block *after* the `if total_instances == 0: ... continue` block, and *before* `group_repeat_counter = 0`.
-
-                # This means the `if total_instances == 0:` block remains as is.
-                # And the new block is inserted right after it.
-
-                # This makes the most sense for "Mark all remaining task instances as consumed after group creation"
-                # if we interpret "after group creation" as "after the family definition has been processed for group counts".
-                # But the comment in the new block says "This works because the groups above have already grabbed the specific
-                # task IDs they needed". This implies it should run *after* the group creation loop.
-
-                # The instruction is "Mark all remaining task instances as consumed after group creation".
-                # The provided code snippet is placed *before* the `for _ in range(total_instances):` loop.
-                # This is *before* group creation for the current `group_def`.
-
-                # I will insert the new block *exactly* where the `Code Edit` snippet implies it,
-                # which is after the `if total_instances == 0: ... continue` block, and before `group_repeat_counter = 0`.
-                # I will ignore the `del tasks_by_context[key]` and `continue` at the very end of the snippet
-                # as they seem to be misplaced context or a misunderstanding in the instruction.
-
-                # This means the `if total_instances == 0:` block remains as is.
-                # The new block is inserted right after it.
-
-                # This is the safest interpretation to avoid breaking existing logic while making the requested insertion.
-
-                # STRICT CONSUMPTION:
-                # If a task is part of a family definition, we assume the family logic
-                # should handle ALL instances of it. Any instances NOT used by the 
-                # calculated groups (leader/follower/any) are considered "excess" 
-                # and should be ignored/consumed so they don't become standalone groups.
-                
-                for task_name in required_tasks:
-                    key = (week, day, task_name)
-                    if key in tasks_by_context:
-                        # Mark ALL remaining tasks for this context as assigned
-                        # This works because the groups above have already grabbed the specific 
-                        # task IDs they needed (populating assigned_task_ids would be redundant 
-                        # for them, but critical for the leftovers).
-                        # Actually, we need to be careful: the groups created above store task definitions.
-                        # We must ensure we add the IDs of the leftovers to assigned_task_ids.
-                        
-                        all_tasks_for_context = tasks_by_context[key]
-                        for t in all_tasks_for_context:
-                            assigned_task_ids.add(t['id'])
-                            
-                        # Optional: Remove from context map to be clean
-                        # del tasks_by_context[key] 
-                        
-                # End of group generation for this family definition
                 group_repeat_counter = 0
                 
                 # Reserve a base ID for this Group Definition (Family Group)
@@ -665,8 +517,6 @@ def process_groups(tasks_list, task_families, team_members):
         groups_output.append(new_group)
         groups_by_day[(week, day)].append(new_group)
         groups_by_family_week[(t['name'], week)].append(new_group) 
-
-    groups_by_family_week[(t['name'], week)].append(new_group) 
 
     # --- 1.5 Global Priority Deadlock Resolution ---
     # Check for "Pigeonhole Deadlocks": N constrained groups for < N candidates

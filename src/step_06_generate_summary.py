@@ -16,6 +16,7 @@ import csv
 import io
 from pathlib import Path
 from collections import defaultdict
+from datetime import datetime, timedelta
 import ssl
 from urllib.request import urlopen, Request
 from urllib.error import URLError
@@ -41,13 +42,13 @@ SHEETS_URL = (
 
 VENUE_WST = (
     "Warszawska Szkoła Tanga - Warsaw Tango Partyka\n"
-    "al. Prymasa Tysiąclecia 78A, 01-424 Warszawa\n"
+    "Leszno 32, 00-199 Warszawa\n"
     "Google Maps: https://maps.app.goo.gl/BCni5oE33knanqHJA"
 )
 
 CONTACT_FOOTER = (
     "If you have any doubts or questions, we're always here for you:\n"
-    "Daniele - +39 3391490152 (ENG)\n"
+    "Yulia - +48 503 585 981 (ENG/UKR)\n"
     "Hugs!\n"
     "Partyka Team"
 )
@@ -99,7 +100,15 @@ def load_assignments(prefix: str) -> dict:
 
 def load_raw_csv(prefix: str) -> pd.DataFrame:
     path = RAW_DIR / f"{prefix}.csv"
-    return pd.read_csv(path, encoding="utf-8")
+    df = pd.read_csv(path, encoding="utf-8")
+    if "Week" not in df.columns:
+        if "Fd" in df.columns:
+            df = df.rename(columns={"Fd": "Week"})
+        elif "week" in df.columns:
+            df = df.rename(columns={"week": "Week"})
+        elif len(df.columns) > 0 and str(df.columns[0]).strip().lower() in ["fd", "tydzien", "tydzień", "week"]:
+            df = df.rename(columns={df.columns[0]: "Week"})
+    return df
 
 
 def load_team_members() -> list[dict]:
@@ -231,7 +240,9 @@ def get_raw_topics(raw_df: pd.DataFrame, week_num: int) -> dict:
     Returns dict mapping a normalized class key -> topic string.
     """
     topics = {}
-    week_rows = raw_df[raw_df["Week"] == float(week_num)]
+    if "Week" not in raw_df.columns:
+        return topics
+    week_rows = raw_df[pd.to_numeric(raw_df["Week"], errors="coerce") == float(week_num)]
 
     for _, row in week_rows.iterrows():
         topic = row.get("TOPIC")
@@ -245,8 +256,10 @@ def get_raw_topics(raw_df: pd.DataFrame, week_num: int) -> dict:
             topics["beginner_tue"] = topic
         elif "Intermediate / Close Embrace - Thursday" in task_name or "Intermediate / Close Embrace - Wednesday" in task_name:
             topics["int_technique_thu"] = topic
+            topics["int_technique_wed"] = topic
         elif "Beginners - Thursday" in task_name or "Beginners - Wednesday" in task_name:
             topics["beginner_thu"] = topic
+            topics["beginner_wed"] = topic
 
     return topics
 
@@ -262,6 +275,8 @@ def has_sunday_activity(roles: dict) -> bool:
         "Sunday Registrations 21:30",
         "Sunday Registrations 23:00",
         "Food Supply Sunday",
+        "DJ Sunday",
+        "DJ - Sunday",
     ]
     return any(g in roles for g in sunday_groups)
 
@@ -296,17 +311,41 @@ def build_monday_section(roles: dict) -> str:
     return "\n".join(lines).strip()
 
 
-def build_tuesday_section(roles: dict, topics: dict, sheet_topics: dict, week: int) -> str:
-    """Build the Tuesday section of the summary."""
+def build_class_day_section(
+    day: str, roles: dict, topics: dict, sheet_topics: dict, week: int
+) -> str:
+    """
+    Build the class schedule section for a given day (e.g. Tuesday, Wednesday, Thursday).
+    Agnostic to which day of the week classes are held on.
+    Only includes practice and DJ info if there are classes that day.
+    """
+    day_key = day.lower()[:3]
     lines = []
 
-    # --- Advanced class ---
-    teachers = roles.get("Teaching Advanced Tuesday", [])
-    if teachers:
-        teacher_str = pair_names(teachers)
+    # Identify any teaching roles for this day
+    teachers_adv = roles.get(f"Teaching Advanced {day}", [])
+    teachers_ia = (
+        roles.get(f"Teaching Intermediate Advanced {day}", [])
+        or roles.get(f"Teaching Intermediate / Advanced {day}", [])
+    )
+    teachers_int = (
+        roles.get(f"Teaching Intermediate Close Embrace {day}", [])
+        or roles.get(f"Teaching Intermediate Technique {day}", [])
+    )
+    teachers_beg = roles.get(f"Teaching Beginners {day}", [])
+
+    has_classes = bool(teachers_adv or teachers_ia or teachers_int or teachers_beg)
+    if not has_classes:
+        return ""
+
+    # --- 1. Advanced class (typically 19:00 - 20:00) ---
+    if teachers_adv:
+        teacher_str = pair_names(teachers_adv)
         topic_str = ""
-        # Advanced Tuesday topic from Google Sheets
-        adv_topic = sheet_topics.get("advanced_tue", {}).get(week, "")
+        adv_topic = (
+            sheet_topics.get(f"advanced_{day_key}", {}).get(week, "")
+            or sheet_topics.get("advanced_tue", {}).get(week, "")
+        )
         if adv_topic:
             topic_str = f" / Topic of the Lesson: {adv_topic}"
         lines.append(f"Advanced class with {teacher_str}{topic_str}")
@@ -314,53 +353,15 @@ def build_tuesday_section(roles: dict, topics: dict, sheet_topics: dict, week: i
         lines.append(VENUE_WST)
         lines.append("")
 
-    # --- Beginner class ---
-    teachers = roles.get("Teaching Beginners Tuesday", [])
-    if teachers:
-        teacher_str = pair_names(teachers)
+    # --- 2. Intermediate / Advanced class (typically 19:00 - 20:00) ---
+    if teachers_ia:
+        teacher_str = pair_names(teachers_ia)
         topic_str = ""
-        # Beginner Tue topic from raw CSV first, then sheets
-        beg_topic = topics.get("beginner_tue", "")
-        if not beg_topic:
-            beg_topic = sheet_topics.get("beginner_tue", {}).get(week, "")
-        if beg_topic:
-            topic_str = f" / Topic of the Lesson: {beg_topic}"
-        lines.append(f"Beginner class with {teacher_str}{topic_str}")
-
-        # Assistants
-        assistants = roles.get("Assisting Beginners Tuesday", [])
-        if assistants:
-            lines.append(f"Assistants: {pair_names(assistants)}")
-
-        lines.append("20:15 - 21:15")
-        lines.append(VENUE_WST)
-        lines.append("")
-
-    # Practice + DJ
-    lines.append("After the lesson we will Practice until Midnight + AFTERPARTY!")
-    lines.append("")
-
-    djs = roles.get("DJ Tuesday", [])
-    if djs:
-        lines.append(f"DJ: {pair_names(djs)}")
-    else:
-        lines.append("DJ: [TBD]")
-
-    return "\n".join(lines)
-
-
-def build_thursday_section(
-    roles: dict, topics: dict, sheet_topics: dict, week: int
-) -> str:
-    """Build the Thursday section of the summary."""
-    lines = []
-
-    # --- Intermediate / Advanced class ---
-    teachers = roles.get("Teaching Intermediate Advanced Thursday", []) or roles.get("Teaching Intermediate Advanced Wednesday", [])
-    if teachers:
-        teacher_str = pair_names(teachers)
-        topic_str = ""
-        ia_topic = sheet_topics.get("int_adv_wed", {}).get(week, "")
+        ia_topic = (
+            sheet_topics.get(f"int_adv_{day_key}", {}).get(week, "")
+            or sheet_topics.get("int_adv_wed", {}).get(week, "")
+            or sheet_topics.get("int_adv_thu", {}).get(week, "")
+        )
         if ia_topic:
             topic_str = f" / Topic of the Lesson: {ia_topic}"
         lines.append(f"Intermediate / Advanced class with {teacher_str}{topic_str}")
@@ -368,14 +369,17 @@ def build_thursday_section(
         lines.append(VENUE_WST)
         lines.append("")
 
-    # --- Intermediate class (Close Embrace / Technique) ---
-    teachers = roles.get("Teaching Intermediate Close Embrace Thursday", []) or roles.get("Teaching Intermediate Close Embrace Wednesday", [])
-    if teachers:
-        teacher_str = pair_names(teachers)
+    # --- 3. Intermediate class (Close Embrace / Technique) (typically 20:00 - 21:00) ---
+    if teachers_int:
+        teacher_str = pair_names(teachers_int)
         topic_str = ""
-        int_topic = topics.get("int_technique_thu", "") or topics.get("int_technique_wed", "")
-        if not int_topic:
-            int_topic = sheet_topics.get("int_technique_wed", {}).get(week, "")
+        int_topic = (
+            topics.get(f"int_technique_{day_key}", "")
+            or topics.get("int_technique_thu", "")
+            or topics.get("int_technique_wed", "")
+            or sheet_topics.get(f"int_technique_{day_key}", {}).get(week, "")
+            or sheet_topics.get("int_technique_wed", {}).get(week, "")
+        )
         if int_topic:
             topic_str = f" / Topic of the Lesson: {int_topic}"
         lines.append(f"Intermediate class with {teacher_str}{topic_str}")
@@ -383,46 +387,68 @@ def build_thursday_section(
         lines.append(VENUE_WST)
         lines.append("")
 
-    # --- Beginner class ---
-    teachers = roles.get("Teaching Beginners Thursday", []) or roles.get("Teaching Beginners Wednesday", [])
-    if teachers:
-        teacher_str = pair_names(teachers)
+    # --- 4. Beginner class ---
+    if teachers_beg:
+        teacher_str = pair_names(teachers_beg)
         topic_str = ""
-        beg_topic = topics.get("beginner_thu", "") or topics.get("beginner_wed", "")
-        if not beg_topic:
-            beg_topic = sheet_topics.get("beginner_wed", {}).get(week, "")
+        beg_topic = (
+            topics.get(f"beginner_{day_key}", "")
+            or (topics.get("beginner_tue", "") if day == "Tuesday" else (topics.get("beginner_thu", "") or topics.get("beginner_wed", "")))
+            or sheet_topics.get(f"beginner_{day_key}", {}).get(week, "")
+            or (sheet_topics.get("beginner_tue", {}).get(week, "") if day == "Tuesday" else (sheet_topics.get("beginner_wed", {}).get(week, "") or sheet_topics.get("beginner_thu", {}).get(week, "")))
+        )
         if beg_topic:
             topic_str = f" / Topic of the Lesson: {beg_topic}"
         lines.append(f"Beginner class with {teacher_str}{topic_str}")
 
         # Assistants
-        assistants = roles.get("Assisting Beginners Thursday", []) or roles.get("Assisting Beginners Wednesday", [])
+        assistants = (
+            roles.get(f"Assisting Beginners {day}", [])
+            or roles.get(f"Assisting Beginners - {day}", [])
+        )
         if assistants:
             lines.append(f"Assistants: {pair_names(assistants)}")
 
-        lines.append("21:15 - 22:15")
+        # Timing: if intermediate class runs until 21:00, beginners is 21:15 - 22:15, else 20:15 - 21:15
+        if teachers_int:
+            lines.append("21:15 - 22:15")
+        else:
+            lines.append("20:15 - 21:15")
         lines.append(VENUE_WST)
         lines.append("")
 
-    # Practice + DJ
-    if teachers or roles.get("DJ Thursday"):
+    # --- 5. Practice + DJ (only included if there ARE classes that day) ---
+    if teachers_adv:
+        lines.append("After the lesson we will Practice until Midnight + AFTERPARTY!")
+    else:
         lines.append("After the lesson will be the usual Practice until Midnight + AFTERPARTY!")
-        lines.append("")
+    lines.append("")
 
-    djs = roles.get("DJ Thursday", []) or roles.get("DJ Wednesday", [])
+    djs = roles.get(f"DJ {day}", []) or roles.get(f"DJ - {day}", [])
     if djs:
         lines.append(f"DJ: {pair_names(djs)}")
-    elif teachers:
+    else:
         lines.append("DJ: [TBD]")
 
-    res = "\n".join(lines).strip()
-    return res if res else "NO PRACTICE"
+    return "\n".join(lines).strip()
+
+
+def build_tuesday_section(roles: dict, topics: dict, sheet_topics: dict, week: int) -> str:
+    return build_class_day_section("Tuesday", roles, topics, sheet_topics, week)
+
+
+def build_wednesday_section(roles: dict, topics: dict, sheet_topics: dict, week: int) -> str:
+    return build_class_day_section("Wednesday", roles, topics, sheet_topics, week)
+
+
+def build_thursday_section(roles: dict, topics: dict, sheet_topics: dict, week: int) -> str:
+    return build_class_day_section("Thursday", roles, topics, sheet_topics, week)
 
 
 def build_sunday_section(roles: dict) -> str:
     """Build Sunday Milonga section when active."""
     if not has_sunday_activity(roles):
-        return "NO PRACTICE"
+        return ""
 
     lines = []
     lines.append("Partyka Milonga")
@@ -447,7 +473,31 @@ def build_sunday_section(roles: dict) -> str:
     else:
         lines.append("Master of Ceremony: [TBD]")
 
-    return "\n".join(lines)
+    return "\n".join(lines).strip()
+
+
+def get_week_date_range(raw_df: pd.DataFrame, week_num: int) -> str:
+    """
+    Computes a date range string for the week, e.g.:
+    '12 October - 18 October 2026' or '26 October - 1 November 2026'.
+    """
+    if raw_df is None or raw_df.empty or "Date" not in raw_df.columns or "Week" not in raw_df.columns:
+        return ""
+    week_mask = pd.to_numeric(raw_df["Week"], errors="coerce") == float(week_num)
+    dates = pd.to_datetime(raw_df.loc[week_mask, "Date"], errors="coerce").dropna()
+    if dates.empty:
+        return ""
+    sample_date = dates.iloc[0].date()
+    monday = sample_date - timedelta(days=sample_date.weekday())
+    sunday = monday + timedelta(days=6)
+    m_month = monday.strftime("%B")
+    s_month = sunday.strftime("%B")
+    if monday.year != sunday.year:
+        return f"{monday.day} {m_month} {monday.year} - {sunday.day} {s_month} {sunday.year}"
+    elif monday.month != sunday.month:
+        return f"{monday.day} {m_month} - {sunday.day} {s_month} {sunday.year}"
+    else:
+        return f"{monday.day} {m_month} - {sunday.day} {s_month} {sunday.year}"
 
 
 def build_week_summary(
@@ -461,6 +511,11 @@ def build_week_summary(
     csv_topics = get_raw_topics(raw_df, week_num)
 
     sections = []
+    date_range = get_week_date_range(raw_df, week_num)
+    if date_range:
+        sections.append(f"Schedule of Lessons {date_range} (Topics and Locations)")
+        sections.append("")
+
     sections.append("Hey,")
     sections.append("Check the schedule and dance with us on:")
     sections.append("")
@@ -472,35 +527,20 @@ def build_week_summary(
         sections.append(monday_sec)
         sections.append("")
 
-    # --- TUESDAY ---
-    sections.append("**TUESDAY**")
-    sections.append(build_tuesday_section(roles, csv_topics, sheet_topics, week_num))
-    sections.append("")
-
-    # --- WEDNESDAY ---
-    sections.append("**WEDNESDAY**")
-    sections.append("NO PRACTICE")
-    sections.append("")
-
-    # --- THURSDAY ---
-    sections.append("**THURSDAY**")
-    sections.append(build_thursday_section(roles, csv_topics, sheet_topics, week_num))
-    sections.append("")
-
-    # --- FRIDAY ---
-    sections.append("**FRIDAY**")
-    sections.append("NO PRACTICE")
-    sections.append("")
-
-    # --- SATURDAY ---
-    sections.append("**SATURDAY**")
-    sections.append("NO PRACTICE")
-    sections.append("")
+    # --- Weekday Classes (Day-agnostic: Tuesday, Wednesday, Thursday, Friday, Saturday) ---
+    for day in ["Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"]:
+        day_sec = build_class_day_section(day, roles, csv_topics, sheet_topics, week_num)
+        if day_sec:
+            sections.append(f"**{day.upper()}**")
+            sections.append(day_sec)
+            sections.append("")
 
     # --- SUNDAY ---
-    sections.append("**SUNDAY**")
-    sections.append(build_sunday_section(roles))
-    sections.append("")
+    sunday_sec = build_sunday_section(roles)
+    if sunday_sec:
+        sections.append("**SUNDAY**")
+        sections.append(sunday_sec)
+        sections.append("")
 
     # --- Footer ---
     sections.append(CONTACT_FOOTER)

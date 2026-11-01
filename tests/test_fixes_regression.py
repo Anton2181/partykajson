@@ -168,5 +168,55 @@ class TestFixesRegression(unittest.TestCase):
         # LeaderGuy invalid for Follower. Stripped.
         self.assertIsNone(g_inst2['assignee']) 
 
+    def test_unassigned_tasks_with_none_week_regression(self):
+        """Test that tasks with week=None or empty remaining_tasks don't raise UnboundLocalError."""
+        tasks = [
+            {"id": "t1", "name": "Task Floating", "week": None, "day": None, "repeat_index": 1, "candidates": ["LeaderGuy"], "assignee": None, "effort": 1.0}
+        ]
+        task_families = []
+        team_members = [{"name": "LeaderGuy", "role": "leader", "both": False}]
+        
+        # This previously raised UnboundLocalError: local variable 'new_group' referenced before assignment
+        groups = process_groups(tasks, task_families, team_members)
+        self.assertEqual(len(groups), 0)
+
+    def test_inactive_group_does_not_consume_active_group_tasks(self):
+        """Test that a group with count=0 does not consume tasks needed by another group with count>0."""
+        task_families = [
+            {
+                "name": "Registration",
+                "groups": [
+                    {
+                        "name": "Third Registrator Thursday",
+                        "tasks": ["Registrations: Beginners - Thursday"],
+                        "leader-group-count": 0,
+                        "follower-group-count": 0,
+                        "any-group-count": 0
+                    },
+                    {
+                        "name": "Registration Beginners Thursday",
+                        "tasks": ["Registrations: Beginners - Thursday"],
+                        "leader-group-count": 0,
+                        "follower-group-count": 0,
+                        "any-group-count": 2
+                    }
+                ]
+            }
+        ]
+        tasks = [
+            {"id": "t1", "name": "Registrations: Beginners - Thursday", "week": 1, "day": "Thursday", "repeat_index": 1, "candidates": ["Alice", "Bob"], "assignee": None, "effort": 1.0},
+            {"id": "t2", "name": "Registrations: Beginners - Thursday", "week": 1, "day": "Thursday", "repeat_index": 2, "candidates": ["Alice", "Bob"], "assignee": None, "effort": 1.0}
+        ]
+        team_members = [
+            {"name": "Alice", "role": "leader", "both": True},
+            {"name": "Bob", "role": "follower", "both": True}
+        ]
+
+        groups = process_groups(tasks, task_families, team_members)
+        # Should create 2 groups for Registration Beginners Thursday, not 0
+        self.assertEqual(len(groups), 2)
+        for g in groups:
+            self.assertEqual(g['name'], "Registration Beginners Thursday")
+
 if __name__ == '__main__':
     unittest.main()
