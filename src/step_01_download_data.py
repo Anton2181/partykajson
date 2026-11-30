@@ -2,7 +2,6 @@
 import pandas as pd
 import ssl
 import time
-import random
 
 # Define the Google Sheet URL
 SHEET_ID = "1s1hdDGjMQTjT1P5zO3xMX__hM1V-5Y9rEGt8uUg5_B0" 

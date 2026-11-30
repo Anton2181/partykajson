@@ -3,10 +3,9 @@ import json
 import pathlib
 import sys
 
-# Add project root to sys.path to allow running as script
-# Assuming CWD is root
-if str(pathlib.Path.cwd()) not in sys.path:
-    sys.path.append(str(pathlib.Path.cwd()))
+# Resolve imports from the source tree even when launched outside the project.
+if __package__ in (None, ""):
+    sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent.parent))
 
 from src.solver.solver import SATSolver
 
@@ -14,7 +13,6 @@ from src.solver.solver import SATSolver
 import matplotlib
 matplotlib.use('Agg')
 import matplotlib.pyplot as plt
-import numpy as np
 
 def load_json(path):
     with open(path, 'r', encoding='utf-8') as f:
@@ -88,6 +86,7 @@ def run_solver(source_prefix=None):
     results_dir.mkdir(parents=True, exist_ok=True)
     
     # Load Config to determine scope if not provided
+    config = {}
     penalty_config_path = data_dir / "penalty_config.json"
     if penalty_config_path.exists():
         config = load_json(penalty_config_path)
@@ -105,7 +104,7 @@ def run_solver(source_prefix=None):
              print("Config not found, defaulting to january_2026")
              
     # Default threshold if config not found
-    effort_threshold = config.get("effort_threshold", 8.0) if 'config' in locals() else 8.0
+    effort_threshold = config.get("effort_threshold", 8.0)
 
     groups_file = processed_dir / f"{source_prefix}_groups.json"
     team_file = data_dir / "team_members.json"
@@ -120,11 +119,8 @@ def run_solver(source_prefix=None):
         print(f"Dynamic Mode Enabled: Auto-Threshold Calculated as {effort_threshold} effort per person.")
 
     print("Initializing Solver...")
-    if 'config' in locals():
-        config["effort_threshold"] = effort_threshold
-    else:
-        config = {"effort_threshold": effort_threshold}
-        
+    config["effort_threshold"] = effort_threshold
+
     solver = SATSolver(groups, team_members, config=config)
     
     # Callback wrapper to save results live

@@ -4,35 +4,46 @@ import json
 from collections import defaultdict
 import subprocess
 import time
-import platform
-import shutil
 import os
 from pathlib import Path
-import ctypes # For Windows Taskbar Icon
 
 from PyQt6.QtWidgets import (
     QApplication, QMainWindow, QWidget, QVBoxLayout, QHBoxLayout, 
     QLabel, QComboBox, QPushButton, QListWidget, QListWidgetItem, 
     QAbstractItemView, QSpinBox, QCheckBox, QSplitter, QTextEdit, 
-    QFrame, QGroupBox, QScrollArea, QSizePolicy, QTabWidget,
+    QFrame, QGroupBox, QScrollArea, QTabWidget,
     QTreeWidget, QTreeWidgetItem, QDoubleSpinBox, QDialog, QTableWidget, 
     QTableWidgetItem, QHeaderView, QToolButton, QLineEdit, QMenu, QRadioButton, QButtonGroup,
     QCompleter
 )
-from PyQt6.QtCore import Qt, QThread, pyqtSignal, QSize, QRectF, QTimer
-from PyQt6.QtGui import QIcon, QFont, QColor, QPixmap, QPainter, QAction
-from datetime import datetime, timedelta
+from PyQt6.QtCore import Qt, QThread, pyqtSignal, QRectF, QTimer, QUrl
+from PyQt6.QtGui import QIcon, QFont, QColor, QPainter, QAction, QDesktopServices
+from datetime import datetime
 from PyQt6.QtSvg import QSvgRenderer  # For sharp vector rendering
 
 import pyqtgraph as pg
 pg.setConfigOptions(antialias=True)
 
-# --- Constants & Paths ---
-# --- Path Setup & Writability Check ---
 try:
     from src.rule_descriptions import RULE_DESCRIPTIONS
+    from src.alternatives_panel import AlternativesPanel
+    from src.default_config import DEFAULT_LADDER, DEFAULT_PREFERRED_PAIRS
+    from src.default_families import DEFAULT_FAMILIES
+    from src.default_team import DEFAULT_TEAM
+    from src.runtime import (
+        BASE_DIR, DATA_DIR, PROCESSED_DIR, RESULTS_DIR, CONFIG_PATH,
+        ensure_data_directories, script_command, parse_solver_progress,
+    )
 except ImportError:
     from rule_descriptions import RULE_DESCRIPTIONS
+    from alternatives_panel import AlternativesPanel
+    from default_config import DEFAULT_LADDER, DEFAULT_PREFERRED_PAIRS
+    from default_families import DEFAULT_FAMILIES
+    from default_team import DEFAULT_TEAM
+    from runtime import (
+        BASE_DIR, DATA_DIR, PROCESSED_DIR, RESULTS_DIR, CONFIG_PATH,
+        ensure_data_directories, script_command, parse_solver_progress,
+    )
 
 
 # Inline definition to avoid import issues
@@ -98,141 +109,6 @@ TIME_SLOT_TO_HOURS = {
     "22-00": (22, 24),
     "All": (9, 17)
 }
-
-try:
-    from default_families import DEFAULT_FAMILIES
-except ImportError:
-    try:
-        from src.default_families import DEFAULT_FAMILIES
-    except ImportError:
-        DEFAULT_FAMILIES = []
-
-try:
-    from default_team import DEFAULT_TEAM
-except ImportError:
-    from src.default_team import DEFAULT_TEAM
-
-DEFAULT_LADDER = [   'Unassigned Group',
-    'Underworked Team Member (< Threshold)',
-    'Intra-Week Cooldown (Same Week)',
-    'Teaching/Assisting Preference',
-    'Multi-Day Weekdays (e.g. Tue+Wed)',
-    'Teaching/Assisting Equality',
-    'Role Diversity (Assignments in each capable family)',
-    'Preferred Pair',
-    'Multi-Day General (Weekday+Sunday)',
-    'Cooldown (Adjacent Weeks)',
-    'Inefficient Day (< 2 Tasks)',
-    'Effort Equalization']
-
-DEFAULT_PREFERRED_PAIRS = [   ['Antoni Domanowski', 'Nina Andrzejczyk'],
-    ['Sylwia Woźniak', 'Anna Kolomenkina'],
-    ['Anna Kolomenkina', 'Sergey Reginya'],
-    ['Antoni Domanowski', 'Milena Janczak']]
-
-def is_writable(path):
-    if not path.exists():
-        return False # Or try to create it?
-    return os.access(path, os.W_OK)
-
-def setup_paths():
-    base_dir = None
-    if getattr(sys, 'frozen', False):
-        if platform.system() == "Darwin":
-            candidate = Path(sys.executable).parent.parent.parent.parent
-        else:
-            candidate = Path(sys.executable).parent
-    else:
-        candidate = Path(__file__).parent.parent
-
-    # Check Writability (Fix for Mac Read-Only / Translocation)
-    # We try to create a temp file to verify true write access
-    try:
-        test_file = candidate / ".write_test"
-        with open(test_file, 'w') as f:
-            f.write("test")
-        os.remove(test_file)
-        base_dir = candidate
-        # print(f"[Startup] Base Directory is Writable: {base_dir}")
-    except Exception as e:
-        print(f"[Startup] Base Directory READ-ONLY ({e}). Failure fallback.")
-        # Fallback to User Documents
-        docs_dir = Path.home() / "Documents" / "PartykaSolverSaves"
-        docs_dir.mkdir(parents=True, exist_ok=True)
-        base_dir = docs_dir
-        print(f"[Startup] Switched to Documents: {base_dir}")
-
-    # Set CWD
-    os.chdir(base_dir)
-    
-    # Ensure Data Structure Exists
-    data_dir = base_dir / "data"
-    data_dir.mkdir(exist_ok=True)
-    (data_dir / "raw").mkdir(exist_ok=True)
-    (data_dir / "processed").mkdir(exist_ok=True)
-    (data_dir / "results").mkdir(exist_ok=True)
-
-    # Initial Config Copy (If missing)
-    # If we are frozen, we bundled defaults in _MEIPASS/data_defaults
-    if getattr(sys, 'frozen', False):
-        bundled_defaults = Path(sys._MEIPASS) / "data_defaults"
-        if bundled_defaults.exists():
-            for f in ["penalty_config.json", "team_members.json", "task_families.json"]:
-                target = data_dir / f
-                if not target.exists():
-                    source = bundled_defaults / f
-                    if source.exists():
-                        shutil.copy2(source, target)
-    
-    return base_dir
-
-BASE_DIR = setup_paths()
-
-# Define Execution Python
-if getattr(sys, 'frozen', False):
-    VENV_PYTHON = sys.executable
-else:
-    # In source mode, we assume .venv is in the project root (parent of src)
-    # NOT in the potentially redirected 'Documents' BASE_DIR
-    PROJECT_ROOT = Path(__file__).parent.parent
-    if platform.system() == "Windows":
-        VENV_PYTHON = PROJECT_ROOT / ".venv" / "Scripts" / "python.exe"
-    else:
-        VENV_PYTHON = PROJECT_ROOT / ".venv" / "bin" / "python"
-
-# --- Dispatcher for Subprocesses in Frozen Mode ---
-# If arguments are passed, we might be trying to run a script
-if len(sys.argv) > 1 and sys.argv[1] == "--dispatch":
-    import runpy
-    script_name = sys.argv[2]
-    script_args = sys.argv[3:]
-    
-    # Locate script inside the bundle
-    # Source code IS bundled in _MEIPASS
-    bundle_src = Path(sys._MEIPASS) / "src"
-    target_script = bundle_src / script_name
-    
-    # Fake argv so the script sees its own args
-    sys.argv = [str(target_script)] + script_args
-    # Preserve CWD as BASE_DIR so script can find data
-    
-    # Run
-    print(f"Dispatching {script_name}...")
-    try:
-        runpy.run_path(str(target_script), run_name="__main__")
-    except Exception as e:
-        print(f"Execution Error: {e}")
-        sys.exit(1)
-    sys.exit(0)
-
-# Paths relative to the verified writable BASE_DIR
-DATA_DIR = BASE_DIR / "data"
-PROCESSED_DIR = DATA_DIR / "processed"
-RESULTS_DIR = DATA_DIR / "results"
-CONFIG_PATH = DATA_DIR / "penalty_config.json"
-SRC_DIR = BASE_DIR / "src"
-# If frozen, logic refers to SRC in bundle, but we don't use SRC_DIR much
-# scripts use sys._MEIPASS logic usually.
 
 # --- Styles ---
 COLORS = {
@@ -425,7 +301,6 @@ QRadioButton::indicator:unchecked:hover {{
 class ScriptWorker(QThread):
     progress_signal = pyqtSignal(str) # Raw output line
     data_signal = pyqtSignal(dict)    # Parsed data for graph
-    finished_signal = pyqtSignal()
     
     def __init__(self, script_name, args=None, parse_output=False):
         super().__init__()
@@ -440,18 +315,8 @@ class ScriptWorker(QThread):
         env = os.environ.copy()
         env["PYTHONUNBUFFERED"] = "1"
         
-        if getattr(sys, 'frozen', False):
-            # Dispatch to internal script
-            # VENV_PYTHON is the app executable
-            # Add -u manually if dispatch doesn't automatically imply it (it implies python execution)
-            # Actually, we can't easily pass -u to the *internal* python interpreter of a frozen app 
-            # via argv unless we handle it in our dispatch logic. 
-            # But PYTHONUNBUFFERED env var should work.
-            cmd = [str(VENV_PYTHON), "--dispatch", self.script_name] + self.args
-        else:
-            # Normal python execution
-            cmd = [str(VENV_PYTHON), "-u", str(SRC_DIR / self.script_name)] + self.args
-        
+        cmd = script_command(self.script_name, self.args)
+
         try:
             self.process = subprocess.Popen(
                 cmd,
@@ -459,7 +324,7 @@ class ScriptWorker(QThread):
                 stderr=subprocess.STDOUT, # Merge stderr
                 text=True,
                 env=env, # Pass env with PYTHONUNBUFFERED
-                cwd=BASE_DIR, # EXPLICITLY set CWD to the writable directory
+                cwd=BASE_DIR,
                 bufsize=0 # Unbuffered pipe
             )
             
@@ -477,38 +342,15 @@ class ScriptWorker(QThread):
             
         except Exception as e:
             self.progress_signal.emit(f"Error: {e}")
-        finally:
-            self.finished_signal.emit()
 
     def _parse_solver_line(self, line):
-        # Format: "Solution X, time = Y s, objective = Z, penalties = W"
-        if "objective =" in line:
-            parts = line.split(',')
-            try:
-                obj_part = [p for p in parts if "objective =" in p][0]
-                time_part = [p for p in parts if "time =" in p][0]
-                pen_part = [p for p in parts if "penalties =" in p]
-                
-                objective = float(obj_part.split('=')[1].strip())
-                time_val = float(time_part.split('=')[1].strip().replace('s',''))
-                penalties = 0
-                if pen_part:
-                    penalties = int(pen_part[0].split('=')[1].strip())
-                    
-                self.data_signal.emit({
-                    "time": time_val,
-                    "objective": objective,
-                    "penalties": penalties
-                })
-            except:
-                pass
+        data = parse_solver_progress(line)
+        if data is not None:
+            self.data_signal.emit(data)
 
     def stop(self):
         self.is_running = False
-        if self.process:
-            self.process.terminate()
-
-        if self.process:
+        if self.process and self.process.poll() is None:
             self.process.terminate()
 
 class SvgViewer(QWidget):
@@ -555,7 +397,6 @@ class PriorityOverlay(QDialog):
         super().__init__(parent)
         self.setWindowTitle("Configure Priorities")
         
-        # Responsive sizing
         # Responsive sizing
         if parent:
             w = max(1000, int(parent.width() * 0.9)) # Increased base size
@@ -2054,16 +1895,11 @@ class TeamMemberOverlay(QDialog):
 class PartykaSolverApp(QMainWindow):
     def __init__(self):
         super().__init__()
-        self.data_dir = DATA_DIR # Set data directory (Move to top)
+        self.data_dir = DATA_DIR
         self.setWindowTitle("Partyka Assigner Script")
         
-        # Windows Taskbar Icon Fix
-        if platform.system() == "Windows":
-            myappid = 'partyka.assigner.script.1.0' # Arbitrary ID
-            try:
-                ctypes.windll.shell32.SetCurrentProcessExplicitAppUserModelID(myappid)
-            except Exception:
-                pass
+        ensure_data_directories(DATA_DIR)
+        self.pending_solve = False
 
         # Set Window Icon (Check Data Dir first, then Base)
         icon_name = "PartykaIcon.png"
@@ -2077,7 +1913,6 @@ class PartykaSolverApp(QMainWindow):
         self.setStyleSheet(LIGHT_THEME)
         
         self.config = self.load_config()
-        # self.data_dir = DATA_DIR # Moved to top
         self.worker = None
         self.solve_start_time = None
         self.timer = QTimer()
@@ -2362,105 +2197,7 @@ class PartykaSolverApp(QMainWindow):
         graph_layout.addWidget(self.plot_widget)
         self.tabs.addTab(self.tab_graph, "Solver Progress")
         
-        # TAB 2: Live Penalty Graph (NetworkX-style)
-        self.tab_network = QWidget()
-        network_outer_layout = QVBoxLayout(self.tab_network)
-        
-        # Overlay control for sidebar
-        ctrl_layout = QHBoxLayout()
-        self.btn_toggle_filters = QPushButton("◩ Toggle Filters Sidebar")
-        self.btn_toggle_filters.setCheckable(True)
-        self.btn_toggle_filters.setStyleSheet(f"background-color: {COLORS['surface']}; color: {COLORS['text_secondary']}; padding: 5px; font-weight: bold; border-radius: 4px;")
-        self.btn_toggle_filters.clicked.connect(self.toggle_filter_sidebar)
-        ctrl_layout.addWidget(self.btn_toggle_filters)
-        ctrl_layout.addStretch()
-        network_outer_layout.addLayout(ctrl_layout)
-        
-        splitter = QSplitter(Qt.Orientation.Horizontal)
-        network_outer_layout.addWidget(splitter)
-        
-        # We will use PlotWidget + GraphItem
-        self.network_plot = pg.PlotWidget()
-        self.network_plot.setBackground(COLORS['chart_bg'])
-        self.network_plot.setTitle("Live Penalty Graph", color=COLORS['text_primary'], size="12pt")
-        self.network_plot.hideAxis('bottom')
-        self.network_plot.hideAxis('left')
-        self.network_plot.setMouseEnabled(x=True, y=True) # Allow pan/zoom
-
-        self.graph_item = pg.GraphItem()
-        self.network_plot.addItem(self.graph_item)
-        
-        # Tooltip for Graph
-        self.graph_tooltip = pg.TextItem("", anchor=(0, 1), color='w', fill=pg.mkBrush(40, 40, 40, 200))
-        self.network_plot.addItem(self.graph_tooltip)
-        self.graph_tooltip.hide()
-        
-        self.network_plot.scene().sigMouseMoved.connect(self.on_graph_mouse_moved)
-        
-        # Enable clicking on nodes to filter
-        self.selected_person = None
-        self.graph_item.scatter.sigClicked.connect(self.on_graph_clicked)
-        
-        self.graph_node_pos = None
-        self.graph_adj = None
-        self.graph_nodes_info = {}
-        self.graph_edges_info = {}
-        self.graph_edges_person = {}
-        self.network_plot.scene().sigMouseClicked.connect(self.on_graph_scene_clicked)
-        self.last_assignments = None
-        self.last_penalties = None
-        
-        self.legend_people = set()
-        
-        splitter.addWidget(self.network_plot)
-        
-        # Legend Widget
-        self.legend_widget = QWidget()
-        legend_layout = QVBoxLayout(self.legend_widget)
-        legend_layout.setContentsMargins(0, 0, 0, 0)
-        
-        lbl = QLabel("Legend & Filters")
-        lbl.setStyleSheet(f"color: {COLORS['text_primary']}; font-weight: bold;")
-        legend_layout.addWidget(lbl)
-        
-        self.legend_list = QListWidget()
-        self.legend_list.setStyleSheet(f"background-color: {COLORS['bg']}; color: {COLORS['text_primary']}; border: none;")
-        self.legend_list.itemClicked.connect(self.on_legend_clicked)
-        legend_layout.addWidget(self.legend_list)
-        
-        btn_clear = QPushButton("Clear Filter")
-        btn_clear.clicked.connect(self.clear_graph_filter)
-        legend_layout.addWidget(btn_clear)
-        
-        splitter.addWidget(self.legend_widget)
-        splitter.setSizes([800, 200])
-        
-        self.tabs.addTab(self.tab_network, "Penalty Graph")
-        
-        # Store node index lookup by group ID for the stable grid
-        self.node_positions = {} # id -> (x, y)
-        self.next_node_index = 0
-        self.node_indices = {} # id -> int
-        
-        # Helper to hash person into a distinct color:
-        def get_color_for_person(name):
-            if not name: return pg.mkBrush(100, 100, 100, 200)
-            # Simple hash
-            h = hash(name)
-            # Pseudo-random but deterministic RGB
-            r = (h & 0xFF0000) >> 16
-            g = (h & 0x00FF00) >> 8
-            b = h & 0x0000FF
-            
-            # Ensure not too dark
-            r = min(255, r + 50)
-            g = min(255, g + 50)
-            b = min(255, b + 50)
-            return pg.mkBrush(r, g, b, 200)
-            
-        self.get_color_for_person = get_color_for_person
-
-        # TAB 3: Effort Chart (SVG)
+        # TAB 2: Effort Chart (SVG)
         self.tab_effort = QWidget()
         self.effort_layout = QVBoxLayout(self.tab_effort)
         
@@ -2479,7 +2216,14 @@ class PartykaSolverApp(QMainWindow):
         self.tree_assign.setColumnWidth(0, 300)
         self.tree_assign.setColumnWidth(1, 100)
         assign_layout.addWidget(self.tree_assign)
+        self.btn_alternatives = QPushButton("Check alternatives for selected task")
+        self.btn_alternatives.clicked.connect(self.open_assignment_alternatives)
+        assign_layout.addWidget(self.btn_alternatives)
+        self.tree_assign.itemDoubleClicked.connect(self.open_assignment_alternatives)
         self.tabs.addTab(self.tab_assign, "Assignments")
+
+        self.tab_alternatives = AlternativesPanel(DATA_DIR, RESULTS_DIR)
+        self.tabs.addTab(self.tab_alternatives, "Alternatives")
         
         # TAB 4: Penalties
         self.tab_penalties = QWidget()
@@ -2491,7 +2235,7 @@ class PartykaSolverApp(QMainWindow):
         pen_layout.addWidget(self.tree_pen)
         self.tabs.addTab(self.tab_penalties, "Penalties")
         
-        # TAB 6: Daily Workloads
+        # TAB 5: Daily Workloads
         self.tab_workload = QWidget()
         workload_layout = QVBoxLayout(self.tab_workload)
         self.tree_workload = QTreeWidget()
@@ -2547,9 +2291,25 @@ class PartykaSolverApp(QMainWindow):
         # Connect Signals (Now that all widgets exist)
         self.month_combo.currentIndexChanged.connect(self.update_button_states)
         self.year_combo.currentIndexChanged.connect(self.update_button_states)
+        self.month_combo.currentIndexChanged.connect(self.load_results)
+        self.year_combo.currentIndexChanged.connect(self.load_results)
         
         # Initial State Check
         self.update_button_states()
+        self.load_results()
+
+    def load_alternatives(self):
+        prefix = f"{self.month_combo.currentText().lower()}_{self.year_combo.currentText()}"
+        self.tab_alternatives.load_schedule(prefix)
+
+    def open_assignment_alternatives(self, item=None, column=0):
+        if not isinstance(item, QTreeWidgetItem):
+            item = self.tree_assign.currentItem()
+        target_id = item.data(0, Qt.ItemDataRole.UserRole) if item else None
+        self.load_alternatives()
+        if target_id:
+            self.tab_alternatives.select_task(target_id)
+        self.tabs.setCurrentWidget(self.tab_alternatives)
 
     def restore_defaults(self):
         # 1. Reset Values
@@ -2647,18 +2407,6 @@ class PartykaSolverApp(QMainWindow):
             self.log_output.setVisible(True)
             self.btn_toggle_console.setText("Hide Console ▼")
 
-    def toggle_filter_sidebar(self):
-        if self.legend_widget.isVisible():
-            self.legend_widget.hide()
-            self.btn_toggle_filters.setText("◩ Show Filters Sidebar")
-        else:
-            self.legend_widget.show()
-            self.btn_toggle_filters.setText("◩ Hide Filters Sidebar")
-
-    def update_ladder_config(self, *args):
-        # Deprecated: Ladder is now managed via Overlay
-        pass
-
     def update_config_values(self):
         self.config["time_limit_seconds"] = self.time_spin.value()
         self.config["effort_threshold"] = self.thresh_spin.value()
@@ -2691,10 +2439,6 @@ class PartykaSolverApp(QMainWindow):
         self.btn_solve.setToolTip("Requires processed data (run Step 1)" if not can_solve else "")
 
         # 5. Export: Requires Results
-        assignments_file = RESULTS_DIR / f"{month}_{year}_assignments_by_person.json"
-        # Or checking general results existence? "step_05" uses `assignments.json` usually?
-        # step_05 reads: assignments_path = results_dir / f"{month}_{year}_assignments.json"
-        # Let's check that one.
         assignments_file = RESULTS_DIR / f"{month}_{year}_assignments.json"
         can_export = assignments_file.exists()
         self.btn_export.setEnabled(can_export)
@@ -2795,17 +2539,6 @@ class PartykaSolverApp(QMainWindow):
         
         self.log("--- Starting Solver ---", COLORS['success'])
         
-        try:
-            try:
-                from src.step_03_aggregate_groups import aggregate_groups
-            except ImportError:
-                from step_03_aggregate_groups import aggregate_groups
-            self.log(f"Compiling groups mapping for {prefix}...", COLORS['blue'])
-            aggregate_groups(prefix)
-            self.log("Compiled groups mapping.", COLORS['success'])
-        except Exception as e:
-            self.log(f"Aggregation failed before solve: {e}", COLORS['danger'])
-
         self.worker = ScriptWorker("step_04_run_solver.py", script_args, parse_output=True)
         self.worker.progress_signal.connect(self.log)
         self.worker.data_signal.connect(self.update_graph)
@@ -2826,29 +2559,10 @@ class PartykaSolverApp(QMainWindow):
         self.curve_obj.setData(self.times, self.objs)
         self.curve_pen.setData(self.times, self.pens)
         
-        # --- Update Penalty Graph ---
-        # Polling the JSON file since we know it's saved with every solution.
         month = self.month_combo.currentText().lower()
         year = self.year_combo.currentText()
         prefix = f"{month}_{year}"
-        
-        assign_path = RESULTS_DIR / f"{prefix}_assignments.json"
-        penalties_path = RESULTS_DIR / f"{prefix}_penalties.json"
-        
-        try:
-            if assign_path.exists() and penalties_path.exists():
-                with open(assign_path, 'r', encoding='utf-8') as f:
-                    assignments_data = json.load(f)
-                with open(penalties_path, 'r', encoding='utf-8') as f:
-                    penalties_data = json.load(f)
-                    
-                self.last_assignments = assignments_data
-                self.last_penalties = penalties_data
-                self._update_live_penalty_graph(assignments_data, penalties_data)
-        except Exception:
-            # File might be half-written or locked; just skip this tick
-            pass
-            
+
         # --- Update Effort Chart ---
         chart_path = RESULTS_DIR / f"{prefix}_effort_chart.svg"
         if chart_path.exists():
@@ -2859,367 +2573,6 @@ class PartykaSolverApp(QMainWindow):
                     self.effort_svg_widget.load(str(chart_path))
             except Exception:
                 pass
-
-    def _update_live_penalty_graph(self, assignments, penalties):
-        import numpy as np
-        
-        # Collect all assignees for legend
-        current_people = set()
-        for gid, data in assignments.items():
-            if data['assignee']:
-                current_people.add(data['assignee'])
-        for p in penalties:
-            if p.get('person_name'):
-                current_people.add(p.get('person_name'))
-                
-        # Rebuild legend if changed
-        if current_people != self.legend_people:
-            self.legend_people = current_people
-            self.legend_list.clear()
-            for person in sorted(list(current_people)):
-                item = QListWidgetItem(person)
-                item.setData(Qt.ItemDataRole.UserRole, person)
-                
-                # Create a small color icon
-                color = self.get_color_for_person(person).color()
-                pixmap = QPixmap(16, 16)
-                pixmap.fill(Qt.GlobalColor.transparent)
-                painter = QPainter(pixmap)
-                painter.setBrush(color)
-                painter.setPen(Qt.PenStyle.NoPen)
-                painter.drawEllipse(2, 2, 12, 12)
-                painter.end()
-                
-                item.setIcon(QIcon(pixmap))
-                self.legend_list.addItem(item)
-                
-        # Re-apply selection state to visually match
-        for i in range(self.legend_list.count()):
-            item = self.legend_list.item(i)
-            if item.data(Qt.ItemDataRole.UserRole) == self.selected_person:
-                item.setSelected(True)
-            else:
-                item.setSelected(False)
-        
-        # 1. Gather all nodes (assigned groups + penalized unassigned groups)
-        active_nodes = set()
-        for gid, data in assignments.items():
-            if data['assignee'] is not None:
-                active_nodes.add(gid)
-                
-        # 2. Collect edges from penalties
-        edges = []
-        edge_colors = []
-        edge_widths = []
-        edge_penalties = []
-        
-        for p in penalties:
-            groups = p.get('groups', [])
-            if not groups or len(groups) < 2:
-                continue
-                
-            cost = p.get('cost', 1)
-            # Logarithmic mapping: 1->1, 10->2, 100->3, 1000->4
-            import math
-            # Cap width so huge geometric costs don't create giant circle line caps
-            width = min(6.0, max(1.0, math.log10(cost + 1) / 1.5))
-            
-            # Edges between sequential groups in the list
-            for i in range(len(groups) - 1):
-                g1, g2 = groups[i], groups[i+1]
-                if g1 == g2:
-                    continue  # Ignore self-loops to prevent giant circle/square rendering artifact
-                    
-                active_nodes.add(g1)
-                active_nodes.add(g2)
-                
-                edges.append((g1, g2))
-                edge_widths.append(width)
-                edge_penalties.append(p)
-                
-                # Color by assignee of the rule (if person-based)
-                person = p.get('person_name', None)
-                color = self.get_color_for_person(person)
-                # Make lines slightly more transparent than nodes
-                color.setColor(QColor(color.color().red(), color.color().green(), color.color().blue(), 150))
-                edge_colors.append(color.color())
-
-        # If no nodes, clear and return
-        if not active_nodes:
-            self.graph_item.setData()
-            return
-        # 3. Finalize Nodes & Generate Static Positions
-        nodes_list = list(active_nodes)
-        node_indices = {gid: i for i, gid in enumerate(nodes_list)}
-        
-        # Pre-calculate weeks and ordinal map to handle gaps
-        weeks = []
-        for gid in nodes_list:
-            parts = gid.split('_')
-            w = 0
-            if len(parts) >= 1:
-                try: w = int(parts[0].replace('G','').replace('T',''))
-                except: pass
-            weeks.append(w)
-        
-        unique_weeks = sorted(list(set(weeks)))
-        week_ordinal = {w: i for i, w in enumerate(unique_weeks)}
-        
-        pos = np.zeros((len(nodes_list), 2))
-        node_brushes = []
-        
-        # Initial target positions
-        target_pos = np.zeros((len(nodes_list), 2))
-        for i, gid in enumerate(nodes_list):
-            parts = gid.split('_')
-            w_idx = week_ordinal.get(weeks[i], 0)
-            day = 0
-            try: day = int(parts[1])
-            except: pass
-            
-            # Target is primarily based on week ordinal to group horizontally
-            # day adds a slight shift
-            tx = w_idx * 10 + day 
-            # y is pseudorandom based on task ID for initial spread
-            ty = (sum(ord(c) for c in gid) * 13) % 40 - 20 
-            target_pos[i] = [tx, ty]
-
-            # Warm start from cache if available
-            if gid in self.node_positions:
-                pos[i] = self.node_positions[gid]
-            else:
-                pos[i] = target_pos[i] + (np.random.rand(2) - 0.5)
-
-        # 4. Simple Force-Directed Settle (Iterative)
-        # Repel all, attract edges, pull to chronological target_x
-        # Perform ~50 steps for a quick snap-to-stable-ish
-        adj_list_indices = []
-        for g1, g2 in edges:
-            if g1 in node_indices and g2 in node_indices:
-                adj_list_indices.append([node_indices[g1], node_indices[g2]])
-        
-        if len(nodes_list) > 1:
-            vel = np.zeros_like(pos)
-            dt = 0.5
-            damping = 0.8
-            for _ in range(50):
-                force = np.zeros_like(pos)
-                
-                # repulsion (all pairs)
-                for i in range(len(pos)):
-                    diff = pos[i] - pos
-                    dist_sq = np.sum(diff**2, axis=1)
-                    dist = np.sqrt(dist_sq) + 1e-6
-                    f_mag = 5.0 / (dist_sq + 1.0)
-                    force[i] += np.sum((diff / dist[:, None]) * f_mag[:, None], axis=0)
-                
-                # attraction (edges)
-                if adj_list_indices:
-                    e_arr = np.array(adj_list_indices)
-                    p1, p2 = pos[e_arr[:,0]], pos[e_arr[:,1]]
-                    diff = p1 - p2
-                    dist = np.sqrt(np.sum(diff**2, axis=1)) + 1e-6
-                    f_mag = 0.1 * dist 
-                    f_vec = (diff / dist[:, None]) * f_mag[:, None]
-                    np.add.at(force, e_arr[:,0], -f_vec)
-                    np.add.at(force, e_arr[:,1], f_vec)
-                
-                # gravity/target pull (towards chronological home)
-                force += (target_pos - pos) * 0.05
-                
-                vel = (vel + force) * damping
-                pos += vel * dt
-
-        # Update cache for persistent stability
-        for i, gid in enumerate(nodes_list):
-            self.node_positions[gid] = pos[i]
-            
-            # Node color
-            assignee = assignments.get(gid, {}).get('assignee')
-            group_name = assignments.get(gid, {}).get('group_name', gid)
-            desc = f"Group: {group_name}\nAssignee: {assignee if assignee else 'Unassigned'}"
-            self.graph_nodes_info[i] = desc
-            
-            brush = self.get_color_for_person(assignee)
-            if self.selected_person is not None and assignee != self.selected_person:
-                # Fade out unselected
-                orig = brush.color()
-                brush.setColor(QColor(orig.red(), orig.green(), orig.blue(), 40))
-            node_brushes.append(brush)
-            
-        # 4. Map edges to indices
-        adj_list = []
-        final_edge_pens = []
-        self.graph_edges_info = {}
-        for j, (g1, g2) in enumerate(edges):
-            if g1 in node_indices and g2 in node_indices:
-                idx1 = node_indices[g1]
-                idx2 = node_indices[g2]
-                adj_list.append([idx1, idx2])
-                c = edge_colors[j]
-                
-                # Check fading
-                edge_a = 150
-                p = edge_penalties[j]
-                if self.selected_person is not None and p.get('person_name') != self.selected_person:
-                    edge_a = 20
-                    
-                final_edge_pens.append((c.red(), c.green(), c.blue(), edge_a, edge_widths[j]))
-                
-                edge_idx = len(adj_list) - 1
-                details = str(p.get('details', '')).replace(', ', ',\n')
-                self.graph_edges_info[edge_idx] = f"Rule: {p.get('rule')}\nCost: {p.get('cost')}\nPerson: {p.get('person_name')}\n{details}"
-                self.graph_edges_person[edge_idx] = p.get('person_name')
-
-        adj_array = np.array(adj_list, dtype=int) if adj_list else np.empty((0, 2), dtype=int)
-        
-        if final_edge_pens:
-            pen_array = np.array(final_edge_pens, dtype=[('red', np.ubyte), ('green', np.ubyte), ('blue', np.ubyte), ('alpha', np.ubyte), ('width', float)])
-        else:
-            pen_array = None
-        
-        self.graph_node_pos = pos
-        self.graph_adj = adj_array
-        
-        # Pass node indices info into data so click events can read it
-        data_list = [{'assignee': assignments.get(gid, {}).get('assignee')} for gid in nodes_list]
-        
-        self.graph_item.setData(pos=pos, adj=adj_array, size=15, 
-                                symbolBrush=node_brushes, symbolPen='w', pen=pen_array, data=data_list)
-
-    def on_graph_clicked(self, plot, points):
-        if len(points) == 0: return
-        
-        pt = points[0]
-        data = pt.data()
-        if not data: return
-        
-        assignee = data.get('assignee')
-        
-        # Toggle selection
-        if self.selected_person == assignee and assignee is not None:
-            self.selected_person = None  # Clear
-        else:
-            self.selected_person = assignee
-            
-        # Redraw
-        if self.last_assignments and self.last_penalties:
-            self._update_live_penalty_graph(self.last_assignments, self.last_penalties)
-
-    def on_legend_clicked(self, item):
-        person = item.data(Qt.ItemDataRole.UserRole)
-        # Toggle selection
-        if self.selected_person == person:
-            self.selected_person = None
-            self.legend_list.clearSelection()
-        else:
-            self.selected_person = person
-            
-        if self.last_assignments and self.last_penalties:
-            self._update_live_penalty_graph(self.last_assignments, self.last_penalties)
-            
-    def clear_graph_filter(self):
-        self.selected_person = None
-        self.legend_list.clearSelection()
-        if self.last_assignments and self.last_penalties:
-            self._update_live_penalty_graph(self.last_assignments, self.last_penalties)
-
-    def on_graph_scene_clicked(self, ev):
-        if self.graph_node_pos is None or len(self.graph_node_pos) == 0:
-            return
-            
-        import numpy as np
-        try:
-            mousePoint = self.network_plot.plotItem.vb.mapSceneToView(ev.scenePos())
-        except Exception:
-            return
-            
-        mx, my = mousePoint.x(), mousePoint.y()
-        
-        # Check nodes distance first. If node clicked, let ScatterPlotItem (on_graph_clicked) handle it
-        dists = np.sqrt((self.graph_node_pos[:,0] - mx)**2 + (self.graph_node_pos[:,1] - my)**2)
-        min_idx = np.argmin(dists)
-        if dists[min_idx] < 0.3:
-            return
-            
-        # Check edges distance
-        if self.graph_adj is not None and len(self.graph_adj) > 0:
-            for i, (idx1, idx2) in enumerate(self.graph_adj):
-                p1 = self.graph_node_pos[idx1]
-                p2 = self.graph_node_pos[idx2]
-                
-                l2 = (p1[0] - p2[0])**2 + (p1[1] - p2[1])**2
-                if l2 == 0: continue
-                
-                t = max(0, min(1, ((mx - p1[0]) * (p2[0] - p1[0]) + (my - p1[1]) * (p2[1] - p1[1])) / l2))
-                proj_x = p1[0] + t * (p2[0] - p1[0])
-                proj_y = p1[1] + t * (p2[1] - p1[1])
-                
-                dist = np.sqrt((mx - proj_x)**2 + (my - proj_y)**2)
-                if dist < 0.2:
-                    person = self.graph_edges_person.get(i)
-                    if self.selected_person == person and person is not None:
-                        self.selected_person = None
-                        self.legend_list.clearSelection()
-                    else:
-                        self.selected_person = person
-                        
-                    if self.last_assignments and self.last_penalties:
-                        self._update_live_penalty_graph(self.last_assignments, self.last_penalties)
-                    return
-
-    def on_graph_mouse_moved(self, pos):
-        if self.graph_node_pos is None or len(self.graph_node_pos) == 0:
-            self.graph_tooltip.hide()
-            return
-            
-        # Map scene pos to view pos
-        import numpy as np
-        try:
-            mousePoint = self.network_plot.plotItem.vb.mapSceneToView(pos)
-        except Exception:
-            return
-            
-        mx, my = mousePoint.x(), mousePoint.y()
-        
-        # Boundary awareness
-        view_box = self.network_plot.plotItem.vb
-        view_rect = view_box.viewRect()
-        
-        ax = 1 if mx > view_rect.center().x() else 0
-        ay = 0 if my > view_rect.center().y() else 1 # 0=top, 1=bottom
-        self.graph_tooltip.setAnchor((ax, ay))
-        
-        # Check nodes distance
-        dists = np.sqrt((self.graph_node_pos[:,0] - mx)**2 + (self.graph_node_pos[:,1] - my)**2)
-        min_idx = np.argmin(dists)
-        if dists[min_idx] < 0.3:
-            self.graph_tooltip.setText(self.graph_nodes_info.get(min_idx, ""))
-            self.graph_tooltip.setPos(self.graph_node_pos[min_idx][0], self.graph_node_pos[min_idx][1])
-            self.graph_tooltip.show()
-            return
-            
-        # Check edges distance
-        if self.graph_adj is not None and len(self.graph_adj) > 0:
-            for i, (idx1, idx2) in enumerate(self.graph_adj):
-                p1 = self.graph_node_pos[idx1]
-                p2 = self.graph_node_pos[idx2]
-                
-                l2 = (p1[0] - p2[0])**2 + (p1[1] - p2[1])**2
-                if l2 == 0: continue
-                
-                t = max(0, min(1, ((mx - p1[0]) * (p2[0] - p1[0]) + (my - p1[1]) * (p2[1] - p1[1])) / l2))
-                proj_x = p1[0] + t * (p2[0] - p1[0])
-                proj_y = p1[1] + t * (p2[1] - p1[1])
-                
-                dist = np.sqrt((mx - proj_x)**2 + (my - proj_y)**2)
-                if dist < 0.2:
-                    self.graph_tooltip.setText(self.graph_edges_info.get(i, ""))
-                    self.graph_tooltip.setPos(mx, my)
-                    self.graph_tooltip.show()
-                    return
-                    
-        self.graph_tooltip.hide()
 
     def update_live_time(self):
         if not self.solve_start_time:
@@ -3260,6 +2613,7 @@ class PartykaSolverApp(QMainWindow):
         self.update_button_states()
         
         # --- Chained Execution Logic ---
+        self.load_alternatives()
         if self.pending_solve:
             if script_name == "step_03_aggregate_groups.py" and success:
                 self.log("Aggregation Successful. Proceeding to Solver...", COLORS['accent_primary'])
@@ -3300,15 +2654,8 @@ class PartykaSolverApp(QMainWindow):
             
             if csv_path.exists():
                 self.log(f"Opening {csv_path.name}...", COLORS['accent_primary'])
-                try:
-                    if platform.system() == "Windows":
-                        os.startfile(str(csv_path))
-                    elif platform.system() == "Darwin":
-                        subprocess.call(["open", str(csv_path)])
-                    else:
-                        subprocess.call(["xdg-open", str(csv_path)])
-                except Exception as e:
-                    self.log(f"Failed to open file: {e}", "red")
+                if not QDesktopServices.openUrl(QUrl.fromLocalFile(str(csv_path))):
+                    self.log(f"Failed to open file: {csv_path}", COLORS['danger'])
 
         self.log("--- Finished ---", COLORS['blue'])
 
@@ -3323,24 +2670,21 @@ class PartykaSolverApp(QMainWindow):
     def load_results(self):
         # 1. Load Effort Chart (SVG)
         prefix = f"{self.month_combo.currentText().lower()}_{self.year_combo.currentText()}" 
+        self.load_alternatives()
         
         # Look for SVG
         chart_path = RESULTS_DIR / f"{prefix}_effort_chart.svg"
-        if not chart_path.exists():
-             chart_path = RESULTS_DIR / "january_2026_effort_chart.svg" # Fallback
-             prefix = "january_2026"
-        
         if chart_path.exists():
             self.effort_svg_widget.load(str(chart_path))
             self.effort_svg_widget.show()
         else:
             # Fallback text since QSvgWidget doesn't setText
+            self.effort_svg_widget.hide()
             self.log("Chart not found.", "orange")
 
         # 2. Load Assignments (by Person)
         assign_path = RESULTS_DIR / f"{prefix}_assignments_by_person.json"
         
-        self.tree_assign.clear()
         self.tree_assign.clear()
         if assign_path.exists():
             with open(assign_path, 'r', encoding='utf-8') as f:
@@ -3355,6 +2699,7 @@ class PartykaSolverApp(QMainWindow):
                 
                 for task in tasks:
                     t_item = AssignmentSortItem(p_item)
+                    t_item.setData(0, Qt.ItemDataRole.UserRole, task.get('group_id'))
                     txt = f"[{task.get('role', '?')}] {task.get('group_name','')}"
                     method = task.get('method', 'automatic') # default to automatic if missing
                     week = task.get('week', 0)
@@ -3376,7 +2721,6 @@ class PartykaSolverApp(QMainWindow):
         
         # 3. Load Penalties
         pen_path = RESULTS_DIR / f"{prefix}_penalties.json"
-        self.tree_pen.clear()
         self.tree_pen.clear()
         if pen_path.exists():
             with open(pen_path, 'r', encoding='utf-8') as f:

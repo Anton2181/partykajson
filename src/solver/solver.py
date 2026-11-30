@@ -359,19 +359,6 @@ class SATSolver:
     def _is_forced(self, group_id, person_name):
         return self.forced_assignment_map.get((group_id, person_name), False)
 
-    def solve(self, solution_callback=None):
-        self.model = cp_model.CpModel()
-        
-        # ... (Variables and Constraints setup - same as before) ...
-        # NOTE: I am not including the entire body here due to size limits in this tool,
-        # but in a real edit I would keep the constraint setup logic.
-        # Since I'm using MultiReplace or big Replace, I should be careful.
-        # The tool input effectively replaces the extracted parts.
-        
-        # Wait, I cannot replace the *entire* solve method efficiently if I don't provide the body.
-        # The instruction was "Update solve to use extract_solution".
-        # I need to see exactly where to splice.
-        pass
     def __init__(self, groups, team_members, config=None):
         self.groups = groups
         self.team_members = team_members
@@ -386,39 +373,28 @@ class SATSolver:
         # Define Rules for Ladder
         self.disabled_rules = set()
 
-        if config:
-            ladder_raw = config.get('ladder', [])
-            self.disabled_rules = set(config.get('disabled_rules', []))
-            self.preferred_pairs = config.get('preferred_pairs', [])
-            self.prohibited_pairs = config.get('prohibited_pairs', [])
-            self.time_limit = config.get('time_limit_seconds', 30.0)
-            self.effort_threshold = config.get('effort_threshold', 8.0)
-            self.penalty_ratio = config.get('penalty_ratio', 10)
-        else:
-            # Loaded from data/penalty_config.json
+        if not config:
+            # Keep the existing fallback to the selected workspace's configuration.
             import json
             from pathlib import Path
-            
-            config_path = Path('data') / 'penalty_config.json'
-            with open(config_path, 'r') as f:
-                t = json.load(f)
-                ladder_raw = t['ladder']
-                self.disabled_rules = set(t.get('disabled_rules', []))
-                self.preferred_pairs = t.get('preferred_pairs', [])
-                self.prohibited_pairs = t.get('prohibited_pairs', [])
-                self.time_limit = t.get('time_limit_seconds', 30.0)
-                self.effort_threshold = t.get('effort_threshold', 8.0)
-                self.penalty_ratio = t.get('penalty_ratio', 10)
-        
+
+            with (Path("data") / "penalty_config.json").open(encoding="utf-8") as source:
+                config = json.load(source)
+
+        ladder_raw = config.get('ladder', [])
+        self.disabled_rules = set(config.get('disabled_rules', []))
+        self.preferred_pairs = config.get('preferred_pairs', [])
+        self.prohibited_pairs = config.get('prohibited_pairs', [])
+        self.time_limit = config.get('time_limit_seconds', 30.0)
+        self.effort_threshold = config.get('effort_threshold', 8.0)
+        self.penalty_ratio = config.get('penalty_ratio', 10)
+
         # Filter out disabled rules from the active ladder
         self.rule_definitions = [r for r in ladder_raw if r not in self.disabled_rules]
         
         self.penalties = SolverPenalties(self.rule_definitions, self.penalty_ratio)
         
-        # Initialize model and variables here, as they are used across methods
-        # and need to be reset if solve is called multiple times.
-        # However, the instruction implies moving model creation to solve,
-        # so we'll follow that and ensure other variables are also initialized there.
+        # solve() recreates these variables for each search.
         self.model = None
         self.assignments = {} # (group_id, person_name) -> BoolVar
         self.unassigned_vars = {} # group_id -> BoolVar

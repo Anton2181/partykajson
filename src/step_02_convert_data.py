@@ -2,7 +2,7 @@
 import pandas as pd
 import json
 from pathlib import Path
-import numpy as np
+import sys
 
 try:
     from src.schedule_identity import TaskIdGenerator, get_schedule_week
@@ -150,6 +150,18 @@ def process_schedule(jan_df, tasks_data, calendar_data):
     # Create a map for quick task capability lookup
     task_candidate_map = {t['name']: set(t['candidates']) for t in tasks_data}
 
+    candidate_names = set().union(*task_candidate_map.values())
+
+    def is_valid_candidate(value):
+        return pd.notna(value) and str(value).strip() in candidate_names
+
+    # Weekly tasks reuse the same union instead of scanning the calendar per row.
+    weekly_available = {
+        week: {name for day in days.values()
+               for names in day.get("time_slots", {}).values() for name in names}
+        for week, days in calendar_data.items()
+    }
+
     for _, row in jan_df.iterrows():
         # Clean data
         week = get_schedule_week(row)
@@ -159,40 +171,19 @@ def process_schedule(jan_df, tasks_data, calendar_data):
         name = row.get('TODO')
         assignee = row.get('Assignee')
         effort_val = row.get('EFFORT')
-        date_raw = row.get('Date')
         
         # Handle NaNs and Missing Day Inference
         if pd.isna(assignee): assignee = None
         if pd.isna(time_slot): time_slot = None
         
-        is_null_day = False
         if pd.isna(day):
-            is_null_day = True
-            # if pd.notna(date_raw):
-            #     try:
-            #         # Infer day from YYYY-MM-DD for labeling/GUI purposes
-            #         day = pd.to_datetime(date_raw).strftime('%A')
-            #     except:
-            #         day = None
-        
-        if pd.isna(day): day = None
-        
+            day = None
+
         # --- Handle Swapped Columns (Assignee vs Description) ---
         description_val = row.get('DESCRIPTION')
         if pd.isna(description_val):
              description_val = row.get('Description') # Try capitalization variant
              
-        # Normalize
-        candidate_names = set()
-        for c_list in task_candidate_map.values():
-            candidate_names.update(c_list)
-            
-        # Helper to check if a string is a likely candidate name
-        # (Exact match in known candidates)
-        def is_valid_candidate(val):
-            if pd.isna(val): return False
-            return str(val).strip() in candidate_names
-
         real_assignee = assignee
         
         # Logic: 
@@ -228,17 +219,9 @@ def process_schedule(jan_df, tasks_data, calendar_data):
         # 1. Get candidates capable of doing this task
         capable_candidates = task_candidate_map.get(task_norm_name, set())
         
-        if is_null_day or day is None:
-            available_candidates = set()
-            if week:
-                week_key = f"Week {week}"
-                if week_key in calendar_data:
-                    # Collect all candidates available at any time during this week
-                    for day_key, day_data in calendar_data[week_key].items():
-                        if "time_slots" in day_data:
-                            for slot_candidates in day_data["time_slots"].values():
-                                available_candidates.update(slot_candidates)
-            
+        if day is None:
+            available_candidates = weekly_available.get(f"Week {week}", set())
+
             if week and f"Week {week}" in calendar_data:
                 if capable_candidates and available_candidates:
                     eligible_candidates = list(capable_candidates.intersection(available_candidates))
@@ -298,7 +281,6 @@ def process_schedule(jan_df, tasks_data, calendar_data):
         
     return jan_tasks_data
 
-import sys
 
 def convert_data(target_month=None):
     base_dir = Path(".")

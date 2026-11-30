@@ -1,5 +1,6 @@
 import json
 import pathlib
+import sys
 from collections import defaultdict
 
 def load_json(path):
@@ -575,20 +576,9 @@ def process_groups(tasks_list, task_families, team_members):
 
     return groups_output
 
-# Add project root to sys.path to allow imports
-# Assuming CWD is root
-import sys
-import pathlib
-if str(pathlib.Path.cwd()) not in sys.path:
-    sys.path.append(str(pathlib.Path.cwd()))
-
 DATA_DIR = pathlib.Path("data")
-RAW_DIR = DATA_DIR / "raw"
 PROCESSED_DIR = DATA_DIR / "processed"
 
-DATA_DIR = pathlib.Path("data")
-RAW_DIR = DATA_DIR / "raw"
-PROCESSED_DIR = DATA_DIR / "processed"
 
 def ensure_family_consistency(task_families):
     """

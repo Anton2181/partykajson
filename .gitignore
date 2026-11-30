@@ -25,7 +25,7 @@ raw/
 processed/
 results/
 
-# PyInstaller / Build Artifacts
+# Legacy local build artifacts
 build/
 dist/
 *.spec

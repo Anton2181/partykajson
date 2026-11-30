@@ -16,7 +16,7 @@ import csv
 import io
 from pathlib import Path
 from collections import defaultdict
-from datetime import datetime, timedelta
+from datetime import timedelta
 import ssl
 from urllib.request import urlopen, Request
 from urllib.error import URLError

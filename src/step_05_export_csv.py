@@ -1,7 +1,7 @@
 import pandas as pd
 import json
 from pathlib import Path
-import numpy as np
+import sys
 
 try:
     from src.schedule_identity import TaskIdGenerator, get_schedule_week
@@ -13,7 +13,6 @@ def load_json(path):
     with open(path, 'r', encoding='utf-8') as f:
         return json.load(f)
 
-import sys
 
 def export_csv_for_month(source_prefix=None):
     # Use CWD-relative data path

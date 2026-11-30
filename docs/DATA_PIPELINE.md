@@ -3,7 +3,6 @@
 This document explains the "Preprocessing" phase—how raw CSV data is transformed into the structured `groups.json` that the solver consumes.
 
 ## Step 1: Download (`src/step_01_download_data.py`)
-*Currently skipped in local dev mode.*
 - **Purpose**: Fetches the latest schedule and availability data from Google Sheets.
 - **Output**: Raw CSV files in `data/raw/` (e.g., `january_2026.csv`).
 
@@ -21,6 +20,7 @@ This document explains the "Preprocessing" phase—how raw CSV data is transform
         -   Generates unique **Task IDs** (`T15_2_1_1`) for every row.
         -   Conversion and export share `src/schedule_identity.py`. Repetitions are counted per week, day, and task name, including across different time slots; blank day/time cells do not change identity.
         -   Calculates the initial **Candidate List** for each task by intersecting *Capability* (Step 2.1) and *Availability* (Step 2.2).
+        -   Capability lookup and weekly availability unions are calculated once per conversion and reused across rows.
         -   Output: `data/processed/january_2026_tasks.json`.
 
 ## Step 3: Group Aggregation (`src/step_03_aggregate_groups.py`)

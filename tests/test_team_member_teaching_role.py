@@ -5,7 +5,7 @@ import sys
 
 
 def test_team_editor_persists_teaching_role(tmp_path):
-    # Run real Qt in isolation from the legacy GUI tests' module-level mocks.
+    # Run real Qt in isolation from other tests and their application lifecycles.
     project = Path(__file__).resolve().parents[1]
     script = r'''
 import json

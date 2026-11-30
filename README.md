@@ -20,12 +20,27 @@ source .venv/bin/activate
 pip install -r requirements.txt
 ```
 
-### 3. Running the Solver
-To run the full pipeline (Data Download -> Processing -> Solving):
+### 3. Running the desktop app
+
 ```bash
-python src/step_04_run_solver.py
+python src/gui.py
 ```
-*Note: Ensure you have the necessary credentials in `.env` if verifying Google Sheets integration, though local mock data is often used for dev.*
+
+Choose the month, then use **Download Data**, **Start Search**, and **Export Assignments**. Download converts the data, and Start Search aggregates groups before solving. The app runs directly from Python using your active environment.
+
+For command-line pipeline steps, the local API, and tests, see [Running from Python](docs/RUNNING.md).
+
+### Checking alternative assignees
+
+In the desktop app (`python src/gui.py`), open **Alternatives** and search for a task, including unassigned tasks. You can also double-click a task in **Assignments**, or select it and click **Check alternatives for selected task**.
+
+People appear once, in the first matching group:
+
+1. Available on the date and time, with declared availability for the task type.
+2. Available on the date and time and assigned another duty that day, without availability for the task type.
+3. Other people available on the date and time.
+
+The view shows existing duties beside each person and excludes the current assignee. Bundled assignments require availability for every included task and time slot. These are availability checks; role, pairing and other solver rules still need review. Use **Refresh** to reload saved data. Tasks without a specific day or time show an explanation instead of candidate lists.
 
 ## Documentation Map
 
@@ -36,7 +51,7 @@ Detailed documentation is located in the `docs/` folder:
 - **[EXCEPTIONS_AND_OVERRIDES.md](docs/EXCEPTIONS_AND_OVERRIDES.md)**: Explains when rules are broken. Covers Manual Assignments, Unavoidable Candidates, and Priority Lists.
 - **[DATA_PIPELINE.md](docs/DATA_PIPELINE.md)**: How raw CSVs are transformed into the `groups.json` format.
 - **[DESIGN_PHILOSOPHY.md](docs/DESIGN_PHILOSOPHY.md)**: The "Why". Explains the Penalty Ladder and the preference for Soft Constraints.
-- **[DISTRIBUTION.md](docs/DISTRIBUTION.md)**: How to build (`src/build.py`) and share the standalone application for Mac/Windows.
+- **[RUNNING.md](docs/RUNNING.md)**: Running the desktop app, command-line pipeline, API, and tests from Python.
 
 ## Project Structure
 

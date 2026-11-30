@@ -1,87 +1,37 @@
+"""Exercise the editor with real Qt without changing other tests' imports."""
 
-import sys
-import unittest
-from unittest.mock import MagicMock, patch
 import json
-from pathlib import Path
-import tempfile
 import os
+from pathlib import Path
+import subprocess
+import sys
 
-# Mock PyQt6 before importing src.gui
-sys.modules["PyQt6"] = MagicMock()
-sys.modules["PyQt6.QtWidgets"] = MagicMock()
-sys.modules["PyQt6.QtCore"] = MagicMock()
-sys.modules["PyQt6.QtGui"] = MagicMock()
-sys.modules["PyQt6.QtSvg"] = MagicMock()
-sys.modules["pyqtgraph"] = MagicMock()
 
-# define a base class for QDialog so we don't inherit from MagicMock
-class MockQDialog:
-    def __init__(self, parent=None):
-        pass
-    def setWindowTitle(self, title):
-        pass
-    def resize(self, w, h):
-        pass
-    def setMinimumWidth(self, w):
-        pass
+def test_load_data_includes_tasks_json(tmp_path):
+    processed = tmp_path / "processed"
+    processed.mkdir()
+    (processed / "tasks.json").write_text(json.dumps([{"name": "New Unassigned Task"}]))
+    (tmp_path / "task_families.json").write_text("[]")
+    project = Path(__file__).resolve().parents[1]
+    script = r'''
+from pathlib import Path
+import sys
+from unittest.mock import patch
+from PyQt6.QtWidgets import QApplication
 
-sys.modules["PyQt6.QtWidgets"].QDialog = MockQDialog
-sys.modules["PyQt6.QtWidgets"].QWidget = MockQDialog
-
-# Ensure we can import src
-sys.path.append(os.getcwd())
-# Check if src is importable, otherwise we might need to rely on PYTHONPATH=.
-try:
-    from src.gui import TaskFamiliesOverlay
-except ImportError:
-    # If run via python3 tests/..., cwd is root.
-    pass
-
-from src.gui import TaskFamiliesOverlay
-
-class LoadingOverlay(TaskFamiliesOverlay):
-    def __init__(self, data_path):
-        # Skip super().__init__ to avoid QDialog/UI stuff
-        self.data_path = data_path
-        self.families_data = [] 
-        self.all_tasks = set()
-    
-    def populate_tree(self):
-        pass
-        
-    def enable_editor(self, enabled):
-        pass
-
-    def update_matrix(self):
-        # This loading fixture deliberately does not construct UI widgets.
-        pass
-
-class TestTaskFamiliesOverlay(unittest.TestCase):
-    def test_load_data_includes_tasks_json(self):
-        with tempfile.TemporaryDirectory() as tmpdir:
-            tmp_path = Path(tmpdir)
-            
-            # Create processed/tasks.json
-            processed_dir = tmp_path / "processed"
-            processed_dir.mkdir()
-            tasks_json = processed_dir / "tasks.json"
-            
-            expected_task = "New Unassigned Task"
-            with open(tasks_json, 'w') as f:
-                json.dump([{"name": expected_task}], f)
-                
-            # Create task_families.json
-            families_json = tmp_path / "task_families.json"
-            with open(families_json, 'w') as f:
-                json.dump([], f)
-                
-            # Patch DATA_DIR in src.gui
-            with patch("src.gui.DATA_DIR", tmp_path):
-                overlay = LoadingOverlay(families_json)
-                overlay.load_data()
-                
-                self.assertIn(expected_task, overlay.all_tasks)
-
-if __name__ == "__main__":
-    unittest.main()
+previous_cwd = Path.cwd()
+from src import gui
+assert Path.cwd() == previous_cwd, "Importing the GUI must not change the working directory"
+app = QApplication([])
+data = Path(sys.argv[1])
+with patch.object(gui, "DATA_DIR", data):
+    overlay = gui.TaskFamiliesOverlay(data_path=data / "task_families.json")
+    assert "New Unassigned Task" in overlay.all_tasks
+    overlay.close()
+'''
+    result = subprocess.run(
+        [sys.executable, "-c", script, str(tmp_path)], cwd=tmp_path,
+        env={**os.environ, "QT_QPA_PLATFORM": "offscreen", "PYTHONPATH": str(project)},
+        capture_output=True, text=True, timeout=30,
+    )
+    assert result.returncode == 0, result.stdout + result.stderr
