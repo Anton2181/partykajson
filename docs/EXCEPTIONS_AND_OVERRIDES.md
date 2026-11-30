@@ -36,6 +36,7 @@ Several rules have logic to "Ignore" manual or unavoidable assignments.
 The input data can specify strict subsets of candidates via `filtered_priority_candidates_list`.
 - **Logic**: If a `priority_list` exists and is not empty, the solver **ONLY** considers candidates in this list. All other "techincally capable" candidates in the broader list are ignored.
 - **Use Case**: This allows the UI/User to narrow down the search space ("Only consider these 3 people for this specific Shift").
+- **Teaching Pairs**: If Teaching priorities prevent filling the group with a valid teacher–teacher or teacher–assistant pairing, aggregation relaxes the priority lists to include the standard candidates. Manual assignees are kept fixed. Two manually assigned assistants make the schedule infeasible; manual overrides do not bypass the Teaching pairing rule.
 
 ## 5. Split Roles & Dual Capability ("Both")
 Some team members are marked as **"Both"** (Leader + Follower).

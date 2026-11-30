@@ -35,6 +35,7 @@ The solver applies two types of constraints:
 1.  **Coverage**: Each group must have exactly ONE state: either 1 Assignee OR Unassigned = 1.
 2.  **Mutual Exclusion**: A person cannot be assigned to two groups that clash (e.g., overlapping times).
 3.  **Manual Overrides**: If the input JSON specifies an `assignee` for a group, the solver hard-codes that assignment to 1.
+4.  **Teaching Pairs**: Each team member has a `teaching_role` of `teacher` or `assistant`, editable in Team Config → Roles & Attributes. In the `Teaching` family, slots with the same group name, week, and day may contain at most one assistant, and that assistant requires a teacher assigned in the same group. Teacher–teacher and teacher–assistant pairs are allowed. The rule also applies to manual assignments and is independent of penalty settings. Split task fragments assigned to one person count as one person. Members without this attribute default to `teacher` for compatibility with older files.
 
 ### B. Soft Constraints (Penalties)
 These rules are added to the **Objective Function**. The solver tries to minimize the total cost.

@@ -3,6 +3,12 @@ import json
 from pathlib import Path
 import numpy as np
 
+try:
+    from src.schedule_identity import TaskIdGenerator, get_schedule_week
+except ModuleNotFoundError:
+    from schedule_identity import TaskIdGenerator, get_schedule_week
+
+
 def load_json(path):
     with open(path, 'r', encoding='utf-8') as f:
         return json.load(f)
@@ -90,73 +96,28 @@ def export_csv_for_month(source_prefix=None):
 
     print(f"Mapped {len(task_id_to_assignee)} tasks to assignees.")
 
-    # 4. Process CSV and Fill
-    # Logic copied from step_02_convert_data.py to recreate Task IDs
-    
-    # helper structures for ID generation
-    daily_task_registry = {} 
-    DAY_NUM_MAP = {
-        "Monday": 1, "Tuesday": 2, "Wednesday": 3, "Thursday": 4,
-        "Friday": 5, "Saturday": 6, "Sunday": 7
-    }
-    occurrence_tracker = {}
+    # 4. Recreate task IDs using the same rules as conversion.
+    task_ids = TaskIdGenerator()
     
     # Prepare Output Columns
     # We want to fill 'Assignee' column. Ensure it exists.
     if 'Assignee' not in jan_df.columns:
         jan_df['Assignee'] = None
+    else:
+        # Empty CSV columns are inferred as floats; assignments contain names.
+        jan_df['Assignee'] = jan_df['Assignee'].astype(object)
         
     # Iterate and Fill
     # Using index to update directly
     for idx, row in jan_df.iterrows():
-        # --- ID Generation Logic (MUST BE EXACT MATCH TO STEP 02) ---
-        week = row.get('Week')
+        week = get_schedule_week(row)
         day = row.get('Day')
-        time_slot = row.get('Time')
         name = row.get('TODO')
         
         # Skip empty names/breaklines
         if pd.isna(name): continue
         
-        # Clean week
-        if pd.notna(week) and isinstance(week, float) and week.is_integer():
-             week_num = int(week)
-        elif pd.notna(week) and str(week).strip() != "":
-             try:
-                week_num = int(week)
-             except:
-                week_num = 0
-        else:
-             week_num = 0
-
-        day_num = DAY_NUM_MAP.get(day, 0)
-        
-        # Determine Task Num
-        context_key = (week_num, day_num)
-        if context_key not in daily_task_registry:
-            daily_task_registry[context_key] = {}
-        
-        task_norm_name = str(name).strip()
-        
-        if task_norm_name not in daily_task_registry[context_key]:
-            daily_task_registry[context_key][task_norm_name] = len(daily_task_registry[context_key]) + 1
-            
-        task_num = daily_task_registry[context_key][task_norm_name]
-
-        # Key for repetition tracking
-        # key = (week, day, time_slot, name) - Watch generic types in pandas (NaN != None)
-        # step_02 used: key = (week, day, time_slot, name) directly from row.get
-        # But we need to be careful about equality checks.
-        
-        key = (week, day, time_slot, name)
-        
-        if key not in occurrence_tracker:
-            occurrence_tracker[key] = 0
-        occurrence_tracker[key] += 1
-        
-        repeat_index = occurrence_tracker[key]
-        
-        task_id = f"T{week_num}_{day_num}_{task_num}_{repeat_index}"
+        task_id, _ = task_ids.next_task(week, day, name)
         
         # --- Fill Logic ---
         if task_id in task_id_to_assignee:

@@ -73,7 +73,8 @@ def build_app():
         "PyQt6.QtSvg",
         "src.default_families",
         "src.default_team",
-        "src.rule_descriptions"
+        "src.rule_descriptions",
+        "src.schedule_identity"
     ]
     
     # Collect OR-Tools dependencies automatically (fixes DLL load errors)

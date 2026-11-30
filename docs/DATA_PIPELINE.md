@@ -19,6 +19,7 @@ This document explains the "Preprocessing" phase—how raw CSV data is transform
         -   Output: `data/processed/calendar.json`.
     3.  **Schedule Parsing**: Parses `january_2026.csv`.
         -   Generates unique **Task IDs** (`T15_2_1_1`) for every row.
+        -   Conversion and export share `src/schedule_identity.py`. Repetitions are counted per week, day, and task name, including across different time slots; blank day/time cells do not change identity.
         -   Calculates the initial **Candidate List** for each task by intersecting *Capability* (Step 2.1) and *Availability* (Step 2.2).
         -   Output: `data/processed/january_2026_tasks.json`.
 
@@ -41,6 +42,7 @@ A "Shift" often consists of multiple related tasks (e.g., "Teaching" + "Preparat
     -   *Example*: To be assigned to the "Teacher Group", you must be available for *both* "Preparation" (20:00) *and* "Teaching" (21:00).
 4.  **Standalone Groups**:
     -   Any tasks left over (not part of a Family pattern) become "Standalone Groups" of 1 task.
+    -   If a configured bundle is missing a required task, its remaining tasks also become standalone groups. Excess tasks are ignored only after all configured instances of that bundle have been created; groups configured with zero instances remain disabled.
 
 ### Outputs
 -   `data/processed/january_2026_groups.json`: The final input for the Solver.
@@ -48,3 +50,5 @@ A "Shift" often consists of multiple related tasks (e.g., "Teaching" + "Preparat
 
 ## Step 4: Solver
 (See [SOLVER_ARCHITECTURE.md](SOLVER_ARCHITECTURE.md))
+
+After updating task identity rules, rerun Download (which includes conversion), Search, and Export for schedules with repeated task names at different times. Previously generated files retain their old task IDs.

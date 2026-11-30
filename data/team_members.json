@@ -3,153 +3,185 @@
         "name": "Alicja Nowak",
         "role": "follower",
         "both": true,
-        "board": true
+        "board": true,
+        "teaching_role": "teacher"
     },
     {
         "name": "Antoni Domanowski",
         "role": "leader",
         "both": false,
-        "board": true
+        "board": true,
+        "teaching_role": "assistant"
     },
     {
         "name": "Damian Bartosiewicz",
         "role": "leader",
         "both": false,
-        "board": true
+        "board": true,
+        "teaching_role": "assistant"
     },
     {
         "name": "Diana Siwicka",
         "role": "follower",
         "both": false,
-        "board": false
+        "board": false,
+        "teaching_role": "assistant"
     },
     {
         "name": "Michał Dziedziniewicz",
         "role": "leader",
         "both": false,
-        "board": false
+        "board": false,
+        "teaching_role": "teacher"
     },
     {
         "name": "Nina Andrzejczyk",
         "role": "follower",
         "both": false,
-        "board": true
+        "board": true,
+        "teaching_role": "assistant"
     },
     {
         "name": "Maciek Oficialski",
         "role": "leader",
         "both": false,
-        "board": true
+        "board": true,
+        "teaching_role": "teacher"
     },
     {
         "name": "Anna Kolomenkina",
         "role": "follower",
         "both": true,
-        "board": false
+        "board": false,
+        "teaching_role": "teacher"
     },
     {
         "name": "Daniele Donzello",
         "role": "leader",
         "both": false,
-        "board": true
+        "board": true,
+        "teaching_role": "teacher"
     },
     {
         "board": true,
         "both": false,
         "name": "Martyna Gosz",
-        "role": "follower"
+        "role": "follower",
+        "teaching_role": "teacher"
     },
     {
         "name": "Natalia Khotsianovska",
         "role": "follower",
         "both": false,
-        "board": false
+        "board": false,
+        "teaching_role": "teacher"
     },
     {
         "name": "Sylwia Woźniak",
         "role": "follower",
         "both": false,
-        "board": true
+        "board": true,
+        "teaching_role": "teacher"
     },
     {
         "name": "Tomasz Wilk",
         "role": "leader",
         "both": false,
-        "board": false
+        "board": false,
+        "teaching_role": "teacher"
     },
     {
         "name": "Yulia Talybova",
         "role": "follower",
         "both": true,
-        "board": true
+        "board": true,
+        "teaching_role": "teacher"
     },
     {
         "board": false,
         "both": false,
         "locked": false,
         "name": "Iana Kain",
-        "role": "follower"
+        "role": "follower",
+        "teaching_role": "assistant"
     },
     {
         "name": "Julia Borychowska",
         "role": "follower",
         "both": false,
-        "board": false
+        "board": false,
+        "teaching_role": "assistant"
     },
     {
         "name": "Krzysiek Rećko",
         "role": "leader",
         "both": false,
-        "board": false
+        "board": false,
+        "teaching_role": "assistant"
     },
     {
         "name": "Paweł Woźnicki",
         "role": "leader",
         "both": false,
-        "board": true
+        "board": true,
+        "teaching_role": "teacher"
     },
     {
         "name": "Żaneta Bilińska",
         "role": "follower",
         "both": false,
-        "board": false
+        "board": false,
+        "teaching_role": "assistant"
     },
     {
         "board": false,
         "both": false,
         "locked": false,
         "name": "Ivan Shyika",
-        "role": "leader"
+        "role": "leader",
+        "teaching_role": "assistant"
     },
     {
         "board": false,
         "both": false,
         "locked": false,
         "name": "Karol Rafalski",
-        "role": "leader"
+        "role": "leader",
+        "teaching_role": "assistant"
     },
     {
         "name": "Maciej Domosud",
         "role": "leader",
         "both": false,
-        "board": false
+        "board": false,
+        "teaching_role": "assistant"
     },
     {
         "name": "Sergey Reginya",
         "role": "leader",
         "both": false,
-        "board": false
+        "board": false,
+        "teaching_role": "teacher"
     },
     {
         "name": "Milena Janczak",
         "role": "follower",
         "both": false,
-        "board": false
+        "board": false,
+        "teaching_role": "assistant"
     },
     {
         "name": "Marta Sierant",
         "role": "follower",
         "both": false,
-        "board": false
+        "board": false,
+        "teaching_role": "assistant"
+    },
+    {
+        "name": "Sophie Schwenke",
+        "role": "follower",
+        "both": false,
+        "board": false,
+        "teaching_role": "assistant"
     }
 ]

@@ -4,6 +4,11 @@ import json
 from pathlib import Path
 import numpy as np
 
+try:
+    from src.schedule_identity import TaskIdGenerator, get_schedule_week
+except ModuleNotFoundError:
+    from schedule_identity import TaskIdGenerator, get_schedule_week
+
 
 def process_task_availability(task_df):
     tasks_data = []
@@ -134,17 +139,7 @@ def process_calendar_availability(cal_df):
 
 def process_schedule(jan_df, tasks_data, calendar_data):
     jan_tasks_data = []
-    occurrence_tracker = {}
-    
-    # helper structures for ID generation
-    # key: (week, day) -> value: {task_name: task_num}
-    daily_task_registry = {} 
-    
-    # Map strict day names to numbers
-    DAY_NUM_MAP = {
-        "Monday": 1, "Tuesday": 2, "Wednesday": 3, "Thursday": 4,
-        "Friday": 5, "Saturday": 6, "Sunday": 7
-    }
+    task_ids = TaskIdGenerator()
 
     # Day mapping (Full to Short) for Calendar Lookup
     DAY_SHORT_MAP = {
@@ -157,13 +152,7 @@ def process_schedule(jan_df, tasks_data, calendar_data):
 
     for _, row in jan_df.iterrows():
         # Clean data
-        week = row.get('Week')
-        if pd.isna(week):
-            week = row.get('week')
-        if pd.isna(week):
-            week = row.get('Fd')
-        if pd.notna(week) and isinstance(week, float) and week.is_integer():
-            week = int(week)
+        week = get_schedule_week(row)
             
         day = row.get('Day')
         time_slot = row.get('Time')
@@ -230,33 +219,8 @@ def process_schedule(jan_df, tasks_data, calendar_data):
         # Skip empty task names
         if pd.isna(name): continue
         
-        # --- ID Generation Logic ---
-        week_num = int(week) if (week is not None and week != "") else 0
-        day_num = DAY_NUM_MAP.get(day, 0)
-        
-        # Determine Task Num for this (Week, Day) context
-        context_key = (week_num, day_num)
-        if context_key not in daily_task_registry:
-            daily_task_registry[context_key] = {}
-        
         task_norm_name = str(name).strip()
-        
-        if task_norm_name not in daily_task_registry[context_key]:
-            daily_task_registry[context_key][task_norm_name] = len(daily_task_registry[context_key]) + 1
-            
-        task_num = daily_task_registry[context_key][task_norm_name]
-
-        # Key for repetition tracking
-        key = (week, day, time_slot, name)
-        
-        if key not in occurrence_tracker:
-            occurrence_tracker[key] = 0
-        occurrence_tracker[key] += 1
-        
-        repeat_index = occurrence_tracker[key]
-        
-        # Generate ID String: T{Week}_{Day}_{TaskNum}_{Repeat}
-        task_id = f"T{week_num}_{day_num}_{task_num}_{repeat_index}"
+        task_id, repeat_index = task_ids.next_task(week, day, name)
 
         # --- Candidates Intersection Logic ---
         eligible_candidates = []
@@ -384,7 +348,7 @@ def convert_data(target_month=None):
         found = list(raw_dir.glob("*_20*.csv"))
         if found:
             print(f"Found similar files: {[f.name for f in found]}")
-        return
+        raise FileNotFoundError(f"Input schedule not found: {input_csv}")
 
     jan_df = pd.read_csv(input_csv, encoding='utf-8')
     jan_tasks_data = process_schedule(jan_df, tasks_data, calendar_data)

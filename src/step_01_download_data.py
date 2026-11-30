@@ -86,8 +86,7 @@ def download_data(target_month_str=None):
             print(f"Saved to {filename}")
             
     except Exception as e:
-        print(f"Error downloading data: {e}")
-        return # Stop if download fails
+        raise RuntimeError(f"Error downloading data: {e}") from e
 
     # --- Chain Step 2: Convert Data ---
     print("\n--- Running Step 2: Convert Data ---")
@@ -102,18 +101,14 @@ def download_data(target_month_str=None):
 
     try:
         from src.step_02_convert_data import convert_data
-        convert_data(formatted_month)
-        print("Step 2 Completed Successfully")
     except ImportError:
-         # Fallback
-         try:
-             from step_02_convert_data import convert_data
-             convert_data(formatted_month)
-             print("Step 2 Completed Successfully (Local Import)")
-         except Exception as e:
-             print(f"Error running Step 2: {e}")
-    except Exception as e:
-        print(f"Error running Step 2: {e}")
+        from step_02_convert_data import convert_data
+    convert_data(formatted_month)
+    print("Step 2 Completed Successfully")
 
 if __name__ == "__main__":
-    download_data()
+    try:
+        download_data()
+    except Exception as e:
+        print(str(e), file=sys.stderr)
+        sys.exit(1)

@@ -52,7 +52,9 @@ class TestTimePropagation(unittest.TestCase):
         ]
         
         all_data = header_rows + candidates
+        # Match read_csv's representation of empty metadata cells.
         df = pd.DataFrame(all_data)
+        df = df.mask(df.eq(""))
         
         result = process_calendar_availability(df)
         

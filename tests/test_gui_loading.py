@@ -40,7 +40,7 @@ except ImportError:
 
 from src.gui import TaskFamiliesOverlay
 
-class TestOverlay(TaskFamiliesOverlay):
+class LoadingOverlay(TaskFamiliesOverlay):
     def __init__(self, data_path):
         # Skip super().__init__ to avoid QDialog/UI stuff
         self.data_path = data_path
@@ -51,6 +51,10 @@ class TestOverlay(TaskFamiliesOverlay):
         pass
         
     def enable_editor(self, enabled):
+        pass
+
+    def update_matrix(self):
+        # This loading fixture deliberately does not construct UI widgets.
         pass
 
 class TestTaskFamiliesOverlay(unittest.TestCase):
@@ -74,7 +78,7 @@ class TestTaskFamiliesOverlay(unittest.TestCase):
                 
             # Patch DATA_DIR in src.gui
             with patch("src.gui.DATA_DIR", tmp_path):
-                overlay = TestOverlay(families_json)
+                overlay = LoadingOverlay(families_json)
                 overlay.load_data()
                 
                 self.assertIn(expected_task, overlay.all_tasks)

@@ -110,7 +110,7 @@ except ImportError:
 try:
     from default_team import DEFAULT_TEAM
 except ImportError:
-    DEFAULT_TEAM = []
+    from src.default_team import DEFAULT_TEAM
 
 DEFAULT_LADDER = [   'Unassigned Group',
     'Underworked Team Member (< Threshold)',
@@ -222,6 +222,7 @@ if len(sys.argv) > 1 and sys.argv[1] == "--dispatch":
         runpy.run_path(str(target_script), run_name="__main__")
     except Exception as e:
         print(f"Execution Error: {e}")
+        sys.exit(1)
     sys.exit(0)
 
 # Paths relative to the verified writable BASE_DIR
@@ -1694,6 +1695,14 @@ class TeamMemberOverlay(QDialog):
         vbox_role.addWidget(self.rb_leader)
         vbox_role.addWidget(self.rb_follower)
         form_layout.addWidget(group_role)
+
+        form_layout.addWidget(QLabel("Teaching role:"))
+        self.teaching_role_combo = QComboBox()
+        self.teaching_role_combo.addItem("Teacher", "teacher")
+        self.teaching_role_combo.addItem("Assistant", "assistant")
+        self.teaching_role_combo.setToolTip("In Teaching groups, an assistant must be paired with a teacher.")
+        self.teaching_role_combo.currentIndexChanged.connect(self.save_current)
+        form_layout.addWidget(self.teaching_role_combo)
         
         # Flags
         self.cb_both = QCheckBox("Can do Both")
@@ -1899,6 +1908,7 @@ class TeamMemberOverlay(QDialog):
                     for item in raw_list:
                         name = item.get("name")
                         if name:
+                            item.setdefault("teaching_role", "teacher")
                             self.team_config[name] = item
             except Exception as e:
                 print(f"Error loading team: {e}")
@@ -1915,11 +1925,12 @@ class TeamMemberOverlay(QDialog):
         self.list_members.clear()
         
         # Sort names
-        sorted_names = sorted(list(self.available_names))
+        sorted_names = sorted(self.available_names | set(self.team_config))
         
         for name in sorted_names:
             # Get config or default
-            config = self.team_config.get(name, {"name": name, "role": "follower", "both": False, "locked": False})
+            config = self.team_config.setdefault(name, {"name": name, "role": "follower", "both": False, "locked": False, "teaching_role": "teacher"})
+            config.setdefault("teaching_role", "teacher")
             
             is_locked = config.get("locked", False)
             display_name = f"{name} 🔒" if is_locked else name
@@ -1952,6 +1963,10 @@ class TeamMemberOverlay(QDialog):
             self.rb_leader.setChecked(True)
         else:
             self.rb_follower.setChecked(True)
+
+        self.teaching_role_combo.setCurrentIndex(
+            self.teaching_role_combo.findData(member.get("teaching_role", "teacher"))
+        )
             
         # Both
         self.cb_both.setChecked(member.get("both", False))
@@ -1964,6 +1979,7 @@ class TeamMemberOverlay(QDialog):
         self.edit_name.blockSignals(block)
         self.rb_leader.blockSignals(block)
         self.rb_follower.blockSignals(block)
+        self.teaching_role_combo.blockSignals(block)
         self.cb_both.blockSignals(block)
         self.cb_locked.blockSignals(block)
 
@@ -1981,6 +1997,7 @@ class TeamMemberOverlay(QDialog):
             self.current_member["role"] = "follower"
             
         self.current_member["both"] = self.cb_both.isChecked()
+        self.current_member["teaching_role"] = self.teaching_role_combo.currentData()
         is_locked = self.cb_locked.isChecked()
         self.current_member["locked"] = is_locked
         
@@ -3264,13 +3281,6 @@ class PartykaSolverApp(QMainWindow):
                 
                 self.pending_solve = False
 
-        # Check if we just finished Export
-        
-        self.log("Finished.", COLORS['success'])
-        self.worker = None
-        self.timer.stop()
-        self.update_button_states()
-        
         # Check if we just finished Export
         if script_name == "step_05_export_csv.py" and success:
             month = self.month_combo.currentText().lower()

@@ -1,6 +1,5 @@
 from ortools.sat.python import cp_model
 from src.solver.penalties import SolverPenalties
-import math
 from collections import defaultdict
 
 class SolutionPrinter(cp_model.CpSolverSolutionCallback):
@@ -455,9 +454,11 @@ class SATSolver:
             self.unassigned_vars[group['id']] = self.model.NewBoolVar(f"unassigned_{group['id']}")
 
         # Effort Variables (Scaled x10)
-        # Calculate dynamic upper bound based on total available effort
-        total_effort = sum(group.get('effort', 0) for group in self.groups)
-        max_scaled_effort = int(math.ceil(total_effort * 10))
+        # Match the rounded contributions and include the board credit in the
+        # domain (also used by the effort equalization lookup table).
+        max_scaled_effort = sum(int(round(group.get('effort', 0) * 10)) for group in self.groups)
+        if self.board_members:
+            max_scaled_effort += int(round(self.effort_threshold * 10))
         
         for person in all_persons:
             self.effort_vars[person] = self.model.NewIntVar(0, max_scaled_effort, f"effort_{person}")
@@ -1425,6 +1426,34 @@ class SATSolver:
                     
                     # Core constraint: if p1 is present, p2 CANNOT be present.
                     self.model.AddImplication(p1_present, p2_present.Not())
+
+        # Teaching pairs must include a teacher whenever an assistant is assigned.
+        # Count people, not fragments: manually split groups can contain several
+        # task fragments assigned to the same person.
+        teaching_groups = defaultdict(lambda: defaultdict(list))
+        for group in self.groups:
+            if group.get('family') != 'Teaching':
+                continue
+            key = (group['name'], group['week'], group['day'])
+            for person in self.get_group_candidates(group):
+                teaching_groups[key][person].append(self.assignments[(group['id'], person)])
+
+        for key, person_vars in teaching_groups.items():
+            assistants = []
+            teachers = []
+            for person, variables in person_vars.items():
+                member = self.member_map.get(person)
+                if member is None:
+                    continue
+                present = self.model.NewBoolVar(f"teaching_present_{key}_{person}")
+                self.model.AddMaxEquality(present, variables)
+                if member.get('teaching_role', 'teacher') == 'assistant':
+                    assistants.append(present)
+                else:
+                    teachers.append(present)
+            if assistants:
+                self.model.Add(sum(assistants) <= 1)
+                self.model.Add(sum(assistants) <= sum(teachers))
 
         # 5. Solve
         solver = cp_model.CpSolver()

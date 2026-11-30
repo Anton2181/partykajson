@@ -120,6 +120,7 @@ def process_groups(tasks_list, task_families, team_members):
                     continue
 
                 group_repeat_counter = 0
+                completed_instances = 0
                 
                 # Reserve a base ID for this Group Definition (Family Group)
                 # This ensures Leader (Repeat 1) and Follower (Repeat 2) share the same ID Number
@@ -212,6 +213,7 @@ def process_groups(tasks_list, task_families, team_members):
                              assigned_task_ids.remove(t['id'])
                         continue
 
+                    completed_instances += 1
                     # 2. Check Assignments
                     assignees = set(t['assignee'] for t in instance_tasks if t['assignee'])
                     
@@ -462,14 +464,14 @@ def process_groups(tasks_list, task_families, team_members):
                         groups_by_day[(week, day)].append(new_group)
                         groups_by_family_week[(fam_name, week)].append(new_group)
                             
-                # STRICT CONSUMPTION:
-                # Mark any remaining instances of required_tasks as assigned so they don't become standalone.
-                # This ensures we only create the "Defined Groups" and ignore excess defined tasks.
-                for task_name in required_tasks:
-                    key = (week, day, task_name)
-                    if key in tasks_by_context:
-                         for t in tasks_by_context[key]:
-                              assigned_task_ids.add(t['id'])
+                # Ignore excess tasks only after all configured instances exist.
+                # Tasks from incomplete bundles remain eligible for standalone groups.
+                if completed_instances == total_instances:
+                    for task_name in required_tasks:
+                        key = (week, day, task_name)
+                        if key in tasks_by_context:
+                            for t in tasks_by_context[key]:
+                                assigned_task_ids.add(t['id'])
 
     # --- 2. Standalone Groups (Unassigned Tasks) ---
     remaining_tasks = [t for t in tasks_list if t['id'] not in assigned_task_ids]
@@ -520,7 +522,7 @@ def process_groups(tasks_list, task_families, team_members):
 
     # --- 1.5 Global Priority Deadlock Resolution ---
     # Check for "Pigeonhole Deadlocks": N constrained groups for < N candidates
-    resolve_priority_deadlocks(groups_output)
+    resolve_priority_deadlocks(groups_output, member_map=member_map)
 
     # --- Linking Logic ---
     for group in groups_output:
@@ -636,6 +638,7 @@ def ensure_family_consistency(task_families):
 
 def aggregate_groups(source_prefix=None):
     # Load Config to determine scope if not provided
+    config = {}
     penalty_config_path = DATA_DIR / "penalty_config.json"
     if penalty_config_path.exists():
         config = load_json(penalty_config_path)
@@ -674,18 +677,67 @@ def aggregate_groups(source_prefix=None):
     
     # 3. Resolve Priority Deadlocks (Accounting for prohibited pairs)
     prohibited_pairs = config.get('prohibited_pairs', [])
-    resolve_priority_deadlocks(groups_output, prohibited_pairs)
+    resolve_priority_deadlocks(groups_output, prohibited_pairs, {m['name']: m for m in team_members})
     
     save_json(groups_output, output_path)
     print(f"Aggregated {len(groups_output)} groups to {output_path}")
 
-def resolve_priority_deadlocks(groups, prohibited_pairs=[]):
+def resolve_priority_deadlocks(groups, prohibited_pairs=None, member_map=None):
     """
     Checks for clusters of groups (same Name, Week, Day) where the number of 
     manual/priority constrained slots exceeds the number of available unique candidates.
     Also accounts for prohibited pairs blocking valid assignments.
     If detected, relaxes priority constraints for those groups.
     """
+    prohibited_pairs = prohibited_pairs or []
+    member_map = member_map or {}
+
+    def can_fill_teaching_slots(slots):
+        choices = []
+        for slot in slots:
+            manual = slot.get('assignee')
+            candidates = ([manual] if manual else
+                          slot.get('filtered_priority_candidates_list') or
+                          slot.get('filtered_candidates_list', []))
+            candidates = [p for p in candidates
+                          if manual or not member_map.get(p, {}).get('locked', False)]
+            choices.append((slot, candidates))
+        choices.sort(key=lambda item: len(item[1]))
+        prohibited = {frozenset(pair) for pair in prohibited_pairs}
+
+        def search(index, assigned):
+            people = {person for _, person in assigned}
+            assistant_count = sum(member_map.get(p, {}).get('teaching_role', 'teacher') == 'assistant'
+                                  for p in people)
+            if assistant_count > 1:
+                return False
+            if index == len(choices):
+                return not assistant_count or any(
+                    p in member_map and member_map[p].get('teaching_role', 'teacher') == 'teacher'
+                    for p in people
+                )
+            slot, candidates = choices[index]
+            for person in candidates:
+                if any(frozenset((person, other)) in prohibited for other in people if other != person):
+                    continue
+                # Split fragments may share an assignee; distinct repeats may
+                # only do so when both are explicit manual overrides.
+                incompatible = False
+                for other_slot, other in assigned:
+                    if person != other:
+                        continue
+                    same_repeat = (slot.get('repeat_index') is not None and
+                                   slot.get('repeat_index') == other_slot.get('repeat_index'))
+                    both_manual = slot.get('assignee') == person and other_slot.get('assignee') == person
+                    if not same_repeat and not both_manual:
+                        incompatible = True
+                        break
+                if not incompatible and search(index + 1, assigned + [(slot, person)]):
+                    return True
+            return False
+
+        return search(0, [])
+
     # Create a helper for compatibility
     def can_fill_slots(slots, candidates, prohibitions):
         if not slots:
@@ -760,7 +812,10 @@ def resolve_priority_deadlocks(groups, prohibited_pairs=[]):
                 
         num_slots = len(constrained_groups)
         num_candidates = len(unique_candidates)
-        if not can_fill_slots(constrained_groups, unique_candidates, prohibited_pairs):
+        is_teaching = any(g.get('family') == 'Teaching' for g in cluster_groups)
+        feasible = (can_fill_teaching_slots(cluster_groups) if is_teaching else
+                    can_fill_slots(constrained_groups, unique_candidates, prohibited_pairs))
+        if not feasible:
             # Deadlock Detected!
             print(f"Deadlock detected for {key}: {num_slots} slots vs {num_candidates} candidates (or prohibited conflict). Relaxing...")
             
@@ -776,7 +831,7 @@ def resolve_priority_deadlocks(groups, prohibited_pairs=[]):
                     if len(standard) > len(g['filtered_priority_candidates_list']):
                         g['filtered_priority_candidates_list'] = sorted(standard)
                         
-                        note = f"Priority constraint relaxed (Deadlock: {num_candidates} cands < {num_slots} slots)"
+                        note = f"Priority constraint relaxed (No compatible assignment for {num_slots} constrained slots)"
                         if g.get('note'):
                             g['note'] += f"; {note}"
                         else:
