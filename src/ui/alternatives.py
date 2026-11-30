@@ -8,10 +8,7 @@ from PyQt6.QtWidgets import (
     QPushButton, QTreeWidget, QTreeWidgetItem, QVBoxLayout, QWidget,
 )
 
-try:
-    from src.assignment_alternatives import AssignmentAlternatives
-except ModuleNotFoundError:
-    from assignment_alternatives import AssignmentAlternatives
+from ..assignment_alternatives import AssignmentAlternatives
 
 
 class AlternativesPanel(QWidget):

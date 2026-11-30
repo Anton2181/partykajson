@@ -117,7 +117,9 @@
                     "Photographer Thursday",
                     "Teaching Intermediate Bridge Course Thursday"
                 ],
-                "PriorityAssignees": [],
+                "PriorityAssignees": [
+                    "Sylwia Woźniak"
+                ],
                 "leader-group-count": 1,
                 "follower-group-count": 1,
                 "any-group-count": 0,

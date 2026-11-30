@@ -16,18 +16,17 @@ def test_load_data_includes_tasks_json(tmp_path):
     script = r'''
 from pathlib import Path
 import sys
-from unittest.mock import patch
 from PyQt6.QtWidgets import QApplication
 
 previous_cwd = Path.cwd()
 from src import gui
+from src.ui.families_editor import TaskFamiliesOverlay
 assert Path.cwd() == previous_cwd, "Importing the GUI must not change the working directory"
 app = QApplication([])
 data = Path(sys.argv[1])
-with patch.object(gui, "DATA_DIR", data):
-    overlay = gui.TaskFamiliesOverlay(data_path=data / "task_families.json")
-    assert "New Unassigned Task" in overlay.all_tasks
-    overlay.close()
+overlay = TaskFamiliesOverlay(data_path=data / "task_families.json")
+assert "New Unassigned Task" in overlay.all_tasks
+overlay.close()
 '''
     result = subprocess.run(
         [sys.executable, "-c", script, str(tmp_path)], cwd=tmp_path,

@@ -51,13 +51,16 @@ Detailed documentation is located in the `docs/` folder:
 - **[EXCEPTIONS_AND_OVERRIDES.md](docs/EXCEPTIONS_AND_OVERRIDES.md)**: Explains when rules are broken. Covers Manual Assignments, Unavoidable Candidates, and Priority Lists.
 - **[DATA_PIPELINE.md](docs/DATA_PIPELINE.md)**: How raw CSVs are transformed into the `groups.json` format.
 - **[DESIGN_PHILOSOPHY.md](docs/DESIGN_PHILOSOPHY.md)**: The "Why". Explains the Penalty Ladder and the preference for Soft Constraints.
+- **[GUI_ARCHITECTURE.md](docs/GUI_ARCHITECTURE.md)**: Desktop component responsibilities and signal flow.
 - **[RUNNING.md](docs/RUNNING.md)**: Running the desktop app, command-line pipeline, API, and tests from Python.
 
 ## Project Structure
 
 - `src/`: Source code.
   - `solver/`: Core logic (`solver.py`, `penalties.py`).
-  - `...`: Pipeline scripts.
+  - `ui/`: Desktop editors, result views, and pipeline controller.
+  - `gui.py`: Desktop launcher.
+  - `step_*.py`: Pipeline scripts.
 - `data/`: Input/Output data.
   - `raw/`: CSVs from Google Sheets.
   - `processed/`: JSONs used by the solver.

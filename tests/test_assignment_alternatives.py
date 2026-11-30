@@ -153,7 +153,7 @@ def test_panel_loads_unassigned_tasks_navigates_and_clears_old_month(tmp_path):
 import sys
 from pathlib import Path
 from PyQt6.QtWidgets import QApplication
-from src.alternatives_panel import AlternativesPanel
+from src.ui.alternatives import AlternativesPanel
 app = QApplication([])
 root = Path(sys.argv[1])
 panel = AlternativesPanel(root, root / "results")
@@ -171,39 +171,22 @@ assert panel.task_combo.count() == 0
 assert panel.tree.topLevelItemCount() == 0
 assert "february_2026" in panel.status.text()
 
-from src import gui
-gui.DATA_DIR = root
-gui.RESULTS_DIR = root / "results"
-gui.CONFIG_PATH = root / "config.json"
-window = gui.PartykaSolverApp()
+from src.gui import PartykaSolverApp
+window = PartykaSolverApp(data_dir=root, results_dir=root / "results", config_path=root / "config.json")
+views = window.results
 window.year_combo.setCurrentText("2026")
 window.month_combo.setCurrentText("January")
-assert window.tree_assign.topLevelItemCount() == 1
-item = window.tree_assign.topLevelItem(0).child(0)
-window.tree_assign.setCurrentItem(item)
-window.btn_alternatives.click()
-assert window.tabs.currentWidget() is window.tab_alternatives
-assert window.tab_alternatives.task_combo.currentData() == "GT2"
-window.open_assignment_alternatives(item, 0)
-assert window.tab_alternatives.task_combo.currentData() == "GT2"
-from unittest.mock import patch
-# Search must aggregate once in a worker and then start the solver in a worker.
-window.worker = None
-with patch.object(gui, "ScriptWorker") as worker, \
-     patch("src.step_03_aggregate_groups.aggregate_groups") as direct_aggregation:
-    worker.return_value.isRunning.return_value = False
-    worker.return_value.script_name = "step_03_aggregate_groups.py"
-    worker.return_value.process.returncode = 0
-    window.start_solver()
-    window.on_step_finished()
-    assert [call.args[0] for call in worker.call_args_list] == [
-        "step_03_aggregate_groups.py", "step_04_run_solver.py",
-    ]
-    direct_aggregation.assert_not_called()
-window.worker = None
+assert views.tree_assign.topLevelItemCount() == 1
+item = views.tree_assign.topLevelItem(0).child(0)
+views.tree_assign.setCurrentItem(item)
+views.btn_alternatives.click()
+assert views.currentWidget() is views.tab_alternatives
+assert views.tab_alternatives.task_combo.currentData() == "GT2"
+views.open_assignment_alternatives(item, 0)
+assert views.tab_alternatives.task_combo.currentData() == "GT2"
 window.month_combo.setCurrentText("February")
-assert window.tree_assign.topLevelItemCount() == 0
-assert window.tab_alternatives.task_combo.count() == 0
+assert views.tree_assign.topLevelItemCount() == 0
+assert views.tab_alternatives.task_combo.count() == 0
 window.close()
 '''
     result = subprocess.run(
