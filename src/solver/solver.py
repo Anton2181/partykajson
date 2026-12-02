@@ -309,7 +309,7 @@ class SATSolver:
         self.effort_vars = {} # person_name -> IntVar (Scaled x10)
         self.underworked_vars = {} # person_name -> BoolVar
 
-    def solve(self, solution_callback=None, log_search_progress=False):
+    def _build_model(self):
         self.model = cp_model.CpModel()
         
         # ----------------------
@@ -1266,7 +1266,8 @@ class SATSolver:
                     # Just showing last for now or unique key
                     # self.debug_vars[p1_name][f'split_{p2_name}'] = split_var
 
-        self.model.Minimize(sum(objective_terms))
+        self._objective = sum(objective_terms)
+        self.model.Minimize(self._objective)
 
         # --- Prohibited Pairs Constraints ---
         # Goal: If prohibited pair members are assigned to SAME Logical Group (Name, Week, Day),
@@ -1339,6 +1340,10 @@ class SATSolver:
                 self.model.Add(sum(assistants) <= 1)
                 self.model.Add(sum(assistants) <= sum(teachers))
 
+        self._penalty_vars = all_cost_vars
+
+    def solve(self, solution_callback=None, log_search_progress=False):
+        self._build_model()
         # 5. Solve
         solver = cp_model.CpSolver()
         if self.time_limit > 0:
@@ -1346,7 +1351,7 @@ class SATSolver:
         if log_search_progress:
             solver.parameters.log_search_progress = True
             
-        solution_printer = SolutionPrinter(all_cost_vars, callback=solution_callback)
+        solution_printer = SolutionPrinter(self._penalty_vars, callback=solution_callback)
         status = solver.Solve(self.model, solution_printer)
         self.last_status = solver.StatusName(status).lower()
         
@@ -1357,6 +1362,32 @@ class SATSolver:
         else:
              print(f"No solution found. Status: {self.last_status.upper()}")
              return {}, []
+
+    def evaluate_assignments(self, assignments, time_limit=2.0):
+        """Score one fixed schedule in memory, without callbacks or output files.
+
+        Only an optimal fixed-schedule score is returned. An infeasible schedule
+        or a time-limited evaluation has no reliable comparison score.
+        """
+        if set(assignments) != set(self.group_map):
+            raise ValueError('Penalty comparison requires an assignment for every group.')
+        self._build_model()
+        for group_id, person in assignments.items():
+            if person is None:
+                self.model.Add(self.unassigned_vars[group_id] == 1)
+            elif (group_id, person) in self.assignments:
+                self.model.Add(self.assignments[(group_id, person)] == 1)
+            else:
+                self.model.Add(False)
+        evaluator = cp_model.CpSolver()
+        evaluator.parameters.max_time_in_seconds = time_limit
+        evaluator.parameters.num_search_workers = 1
+        status = evaluator.Solve(self.model)
+        self.last_status = evaluator.StatusName(status).lower()
+        if status != cp_model.OPTIMAL:
+            return None
+        _, penalties = self.extract_solution(evaluator)
+        return {'total_cost': evaluator.Value(self._objective), 'penalties': penalties}
 
     def is_exempt_assignment(self, group, person):
         return self.assignment_policy.is_exempt(group, person)

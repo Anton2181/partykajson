@@ -2,14 +2,13 @@
 import json
 import pathlib
 import sys
-import math
 
 # Resolve imports from the source tree even when launched outside the project.
 if __package__ in (None, ""):
     sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent.parent))
 
 from src.solver.solver import SATSolver
-from src.assignment_policy import AssignmentPolicy
+from src.assignment_policy import AssignmentPolicy, dynamic_effort_threshold
 from src.preprocessing import require_preprocessing_current
 from src.run_status import atomic_write_json, begin_run, finish_run, record_result, result_state, new_snapshot, atomic_copy
 
@@ -22,14 +21,7 @@ def load_json(path):
     with open(path, 'r', encoding='utf-8') as f:
         return json.load(f)
         
-def calculate_dynamic_effort_threshold(groups, team_members):
-    policy = AssignmentPolicy(groups, team_members)
-    available = {person for group in groups for person in policy.candidates(group)
-                 if not policy.members.get(person, {}).get('locked', False)}
-    auto_effort = sum(group.get('effort', 0.0) for group in groups
-                      if any(not policy.is_exempt(group, person) for person in policy.candidates(group)))
-    return math.floor(auto_effort / len(available)) if available else 0.0
-
+calculate_dynamic_effort_threshold = dynamic_effort_threshold
 
 def run_solver(source_prefix=None):
     data_dir = pathlib.Path('data')

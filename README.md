@@ -40,7 +40,11 @@ People appear once, in the first matching group:
 2. Available on the date and time and assigned another duty that day, without availability for the task type.
 3. Other people available on the date and time.
 
-The view shows existing duties beside each person and excludes the current assignee. Bundled assignments require availability for every included task and time slot. These are availability checks; role, pairing and other solver rules still need review. Use **Refresh** to reload saved data. Tasks without a specific day or time show an explanation instead of candidate lists.
+The view shows existing duties beside each person and excludes the current assignee. Bundled assignments require availability for every included task and time slot. These are availability checks; role, pairing and other solver rules still need review. Select a candidate to inspect **Compatibility**, **Assigned workload**, and **Penalty changes**. The preview checks roles, teaching partners, prohibited pairs, existing-duty conflicts, and required availability overrides. Workload shows the current and replacement assignees' effort and assignment counts.
+
+Penalty comparisons use the existing solver rules with every other assignee and group definition fixed, modeling the replacement as a manual assignment in the source sheet. They run in the background and require a current verified saved solution. Changes to group structure or role allocation during later sheet processing can produce different results. Update the source sheet when you choose a replacement.
+
+Use **Refresh** to reload saved data. Tasks without a specific day or time show an explanation instead of candidate lists.
 
 ## Documentation Map
 

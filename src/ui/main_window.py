@@ -434,4 +434,5 @@ class PartykaSolverApp(QMainWindow):
     def closeEvent(self, event):
         self.results.stop_progress()
         self.pipeline.shutdown()
+        self.results.shutdown()
         event.accept()

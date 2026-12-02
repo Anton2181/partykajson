@@ -64,3 +64,9 @@ Once `OPTIMAL` or `FEASIBLE` status is reached:
 - **Candidate Filtering**: Only creating variables for valid candidates drastically reduces the search space $O(N \cdot M) \to O(\text{Candidates})$.
 - **Shared Computations**: Rules that check similar things (e.g., "Teaching Preference" and "Teaching Equality") share intermediate boolean logic to avoid redundant work.
 - **Table Lookups**: Complex math (like squared deviation) is pre-computed into array lookups (`AddElement`) for O(1) solver access.
+
+## Read-only assignment comparison
+
+Model construction is shared by normal optimization and `evaluate_assignments()`. The latter fixes every group to its supplied assignee or to unassigned, then evaluates the model without callbacks or output files. Comparisons expose a score only when that fixed model reaches OPTIMAL; hard-constraint conflicts or an evaluation timeout produce an unavailable result. Weighted totals use the integer objective expression rather than floating-point objective reporting.
+
+The alternatives preview scores the loaded schedule and a copy with one manual replacement. It preserves all other assignees and group definitions, applies the configured active rules, and recomputes dynamic effort targets for each scenario when enabled. No source-sheet or saved-schedule changes are performed by comparison.

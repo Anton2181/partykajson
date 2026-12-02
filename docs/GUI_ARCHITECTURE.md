@@ -11,7 +11,7 @@ The components live in `src/ui/`:
 | `families_editor.py` | Task families, group properties, and exclusivity relationships. |
 | `team_editor.py` | Team roles, teaching roles, preferred pairs, and prohibited pairs. |
 | `results.py` | Result tabs, live charts, assignment sorting, penalties, and workload approvals. |
-| `alternatives.py` | Task selection and the three groups of alternative assignees. |
+| `alternatives.py` | Task selection, the three alternative groups, replacement previews, and background penalty comparisons. |
 | `pipeline.py` | Download, aggregation, solving, export/summary sequencing, and cancellation. |
 | `script_worker.py` | Background subprocess execution and solver progress parsing. |
 | `widgets.py` | Shared sorting items and SVG rendering. |
@@ -21,7 +21,9 @@ The components live in `src/ui/`:
 
 The main window owns a `ResultsPanel` and a `PipelineController`. The controller does not access window widgets. It emits messages, progress data, state changes, solver start/completion events, and exported file paths. The main window connects these signals to the views and platform file opener.
 
-The result panel owns its chart timer and saved workload approvals. Each tab loads independently; a malformed report produces a visible error in that tab and does not prevent the window or other tabs from loading. Its `load_schedule(prefix, config)` method receives the selected schedule explicitly. Alternative availability calculations remain outside the UI in `src/assignment_alternatives.py`.
+The result panel owns its chart timer and saved workload approvals. Each tab loads independently; a malformed report produces a visible error in that tab and does not prevent the window or other tabs from loading. Its `load_schedule(prefix, config)` method receives the selected schedule explicitly. Alternative availability calculations remain outside the UI in `src/assignment_alternatives.py`. `src/assignment_comparison.py` provides compatibility checks, workload changes, and hypothetical penalty changes. Its scorer uses `SATSolver.evaluate_assignments()` to fix every group assignment and evaluate the same model used for normal solving, without writing result files or invoking solution callbacks.
+
+The alternatives panel evaluates penalties on a background QThread, caches the baseline for its loaded schedule, and discards results for obsolete selections. A queued selection waits for the current evaluation to finish. Closing the window joins the worker. Static checks remain available when a saved schedule is unverified or outdated, while exact penalty comparisons require current verified inputs and results. The hypothetical change is a manual replacement of one group; other assignments and group definitions are preserved. Assigned workload excludes board credit; penalty evaluation retains all normal board-credit and exemption rules.
 
 Each editor resolves its configuration and related processed data from its supplied `data_path`. A dialog can be opened against a temporary data directory without changing module globals.
 

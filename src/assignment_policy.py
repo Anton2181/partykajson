@@ -55,3 +55,14 @@ def validate_team_references(groups, team_members):
     if unknown:
         details = '; '.join(f"{name!r} ({', '.join(sorted(tasks)[:3])})" for name, tasks in sorted(unknown.items()))
         raise ValueError(f'Unknown team members: {details}. Add them in Configure Team or correct the source names before searching.')
+
+
+def dynamic_effort_threshold(groups, team_members):
+    """Monthly automatic effort target shared by solving and comparison."""
+    import math
+    policy = AssignmentPolicy(groups, team_members)
+    available = {person for group in groups for person in policy.candidates(group)
+                 if not policy.members.get(person, {}).get('locked', False)}
+    auto_effort = sum(group.get('effort', 0.0) for group in groups
+                      if any(not policy.is_exempt(group, person) for person in policy.candidates(group)))
+    return math.floor(auto_effort / len(available)) if available else 0.0

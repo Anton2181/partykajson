@@ -208,6 +208,14 @@ class ResultsPanel(QTabWidget):
     def stop_progress(self):
         self.timer.stop()
 
+    def shutdown(self):
+        self.stop_progress()
+        self.tab_alternatives.shutdown()
+
+    def closeEvent(self, event):
+        self.shutdown()
+        super().closeEvent(event)
+
     def load_approved_workloads(self):
         path = self.data_dir / "approved_workloads.json"
         if path.exists():
