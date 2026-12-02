@@ -1,5 +1,6 @@
 from ortools.sat.python import cp_model
 from src.solver.penalties import SolverPenalties
+from src.assignment_policy import AssignmentPolicy, validate_team_references
 from collections import defaultdict
 
 class SolutionPrinter(cp_model.CpSolverSolutionCallback):
@@ -73,10 +74,7 @@ class SATSolver:
                             assigned_person = p
                             break
                 
-                if self._is_forced(g_id, assigned_person):
-                    method = "manual"
-                else:
-                    method = "automatic"
+                method = self.assignment_policy.classify(group, assigned_person)
             
             results[g_id] = {
                 "group_name": group['name'],
@@ -265,101 +263,11 @@ class SATSolver:
 
         return results, incurred_penalties
 
-    def _precalculate_forced_assignments(self):
-        """
-        Identify assignments that are effectively manual/forced:
-        1. Explicit 'assignee' in data.
-        2. Priority candidates (if person is in priority list).
-        3. Single candidate available.
-        4. N-for-N grouped dependency (e.g. 2 slots, 2 people available total).
-        """
-        self.forced_assignment_map = {}
-        
-        # N-for-N Logic
-        context_groups = defaultdict(list)
-        for g in self.groups:
-            # Group by Context: Name, Week
-            # Note: We need to handle potential missing keys safely
-            w = g.get('week')
-            n = g.get('name')
-            
-            if w is None or n is None:
-                continue
-                
-            # Relaxed Key: Ignore Day to catch cross-day constraints in the same week
-            key = (n, w)
-            context_groups[key].append(g)
-            
-        forced_n_for_n_ids = set()
-        for key, grps in context_groups.items():
-            n_groups = len(grps)
-            if n_groups == 0: continue
-            
-            all_candidates = set()
-            for g in grps:
-                # Prefer filtered list if present (solver usually gets this)
-                cands = g.get('filtered_candidates_list')
-                if not cands: 
-                    cands = g.get('candidates_list', [])
-                all_candidates.update(cands)
-                
-            # Logic: If N slots need filling and distinct candidates == N, they are locked.
-            if len(all_candidates) == n_groups:
-                for g in grps:
-                    forced_n_for_n_ids.add(g['id'])
-
-        # Build Map
-        for group in self.groups:
-            g_id = group['id']
-            
-            # Candidates to check
-            p_list = group.get('filtered_priority_candidates_list')
-            if not p_list: p_list = group.get('priority_candidates_list', [])
-            
-            cands = group.get('filtered_candidates_list')
-            if not cands: cands = group.get('candidates_list', [])
-            
-            # Filter out locked candidates unless explicit manual assignee
-            m_assignee = group.get('assignee')
-            cands = [p for p in cands if not self.member_map.get(p, {}).get('locked', False) or p == m_assignee]
-            p_list = [p for p in p_list if not self.member_map.get(p, {}).get('locked', False) or p == m_assignee]
-            
-            # Use intersection of candidates and team_members logic effectively
-            # Iterate potential people who might be assigned
-            
-            possible_assignees = set(cands)
-            if p_list: possible_assignees.update(p_list)
-            if group.get('assignee'): possible_assignees.add(group['assignee'])
-            
-            for person in possible_assignees:
-                is_forced = False
-                
-                # 1. Explicit
-                if group.get('assignee') == person:
-                    is_forced = True
-                
-                # 2. Priority
-                # If person is a priority candidate, we deem it 'Manual/Prepass' intent
-                elif p_list and person in p_list:
-                    is_forced = True
-                    
-                # 3. Single Option
-                elif len(cands) == 1 and person in cands:
-                     is_forced = True
-                    
-                # 4. N-for-N
-                elif g_id in forced_n_for_n_ids:
-                    # If N-for-N is active, any valid candidate is forced
-                    if person in cands:
-                        is_forced = True
-                
-                if is_forced:
-                    self.forced_assignment_map[(g_id, person)] = True
-
     def _is_forced(self, group_id, person_name):
-        return self.forced_assignment_map.get((group_id, person_name), False)
+        return self.assignment_policy.is_exempt(self.group_map[group_id], person_name)
 
     def __init__(self, groups, team_members, config=None):
+        validate_team_references(groups, team_members)
         self.groups = groups
         self.team_members = team_members
         self.member_map = {m['name']: m for m in team_members}
@@ -367,8 +275,8 @@ class SATSolver:
         self.board_members = {m['name'] for m in team_members if m.get('board', False)}
         
         # Pre-calculate Forced Assignments for N-for-N detection and Priority
-        self.forced_assignment_map = {}
-        self._precalculate_forced_assignments()
+        self.assignment_policy = AssignmentPolicy(groups, team_members)
+        self.last_status = "not_started"
         
         # Define Rules for Ladder
         self.disabled_rules = set()
@@ -1440,58 +1348,18 @@ class SATSolver:
             
         solution_printer = SolutionPrinter(all_cost_vars, callback=solution_callback)
         status = solver.Solve(self.model, solution_printer)
+        self.last_status = solver.StatusName(status).lower()
         
         if status == cp_model.OPTIMAL or status == cp_model.FEASIBLE:
             print(f"Solution Found! Status: {solver.StatusName(status)}")
             print(f"Objective Value: {int(solver.ObjectiveValue())}")
             return self.extract_solution(solver)
         else:
-             print("No solution found.")
+             print(f"No solution found. Status: {self.last_status.upper()}")
              return {}, []
 
     def is_exempt_assignment(self, group, person):
-        """
-        Returns True if the assignment is effectively 'Prepass' or 'Manual'.
-        - Manual: Explicitly assigned.
-        - Prepass: Priority candidate or Single candidate (Forced).
-        """
-        # Manual
-        if group.get('assignee') == person:
-            return True
-        
-        # Priority
-        # Use filtered priority list as that's what the solver sees as 'priority'
-        if person in group.get('filtered_priority_candidates_list', []):
-            return True
-            
-        # Forced (Single Candidate)
-        candidates = self.get_group_candidates(group)
-        if len(candidates) == 1 and candidates[0] == person:
-            return True
-            
-        return False
+        return self.assignment_policy.is_exempt(group, person)
 
     def get_group_candidates(self, group):
-        """Helper to get all valid candidates for a group.
-        
-        Optimization: If 'assignee' is set, return ONLY that person.
-        Optimization: If 'filtered_priority_candidates_list' exists and is not empty, use ONLY that.
-        Otherwise, use 'filtered_candidates_list'.
-        """
-        # 1. Manual Assignment (Highest Priority)
-        m = group.get('assignee')
-        if m:
-            return [m]
-        
-        # 2. Filtered Priority List (Strict)
-        # Note: If this list exists, we ignore standard candidates completely.
-        # This prunes the search space significantly.
-        priority_candidates = group.get('filtered_priority_candidates_list', [])
-        if priority_candidates:
-            cands = list(set(priority_candidates))
-        else:
-            # 3. Standard Candidates
-            cands = list(set(group.get('filtered_candidates_list', [])))
-
-        # Exclude members marked as locked for automatic assignments
-        return [p for p in cands if not self.member_map.get(p, {}).get('locked', False)]
+        return self.assignment_policy.candidates(group)

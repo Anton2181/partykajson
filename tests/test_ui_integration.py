@@ -41,9 +41,18 @@ def test_editors_results_and_pipeline_work_together(tmp_path):
     )
     scripts = tmp_path / "scripts"
     scripts.mkdir()
+    project = Path(__file__).resolve().parents[1]
+    solve_stub = (
+        f"import sys; sys.path.insert(0, {str(project)!r}); "
+        "from pathlib import Path; from src.run_status import begin_run, record_result, finish_run; "
+        "run = begin_run(Path('data'), Path('data/results'), 'january_2026'); "
+        "record_result(Path('data/results'), 'january_2026', run); "
+        "finish_run(Path('data/results'), 'january_2026', run, 'optimal'); "
+        "print('Solution 1, time = 0.1 s, objective = 10.0, penalties = 2')"
+    )
     stubs = {
         "step_03_aggregate_groups.py": "from pathlib import Path; Path('aggregation-ran').touch()",
-        "step_04_run_solver.py": "print('Solution 1, time = 0.1 s, objective = 10.0, penalties = 2')",
+        "step_04_run_solver.py": solve_stub,
         "step_05_export_csv.py": "from pathlib import Path; Path('data/results/january_2026_filled.csv').write_text('Assignee\\nAlice\\n')",
         "step_06_generate_summary.py": "from pathlib import Path; Path('summaries-ran').touch()",
     }
@@ -79,6 +88,8 @@ assert views.tree_pen.topLevelItem(0).text(2) == "100"
 assert views.tree_workload.topLevelItemCount() == 1
 assert views.tree_workload.topLevelItem(0).text(2) == "2.0h"
 assert views.effort_svg_widget.renderer.isValid()
+assert not window.btn_export.isEnabled()
+assert "unverified" in window.result_status.text()
 
 # Approval belongs to the result component and survives reopening it.
 item = views.tree_workload.topLevelItem(0)
@@ -130,6 +141,13 @@ assert views.pens == [2]
 assert not views.timer.isActive()
 assert window.btn_solve.text() == "2. Start Search"
 assert window.btn_download.isEnabled()
+assert window.btn_export.isEnabled()
+assert "Current solution" in window.result_status.text()
+original_limit = window.time_spin.value()
+window.time_spin.setValue(original_limit + 1)
+assert not window.btn_export.isEnabled()
+assert "out of date" in window.result_status.text()
+window.time_spin.setValue(original_limit)
 assert window.btn_export.isEnabled()
 with patch.object(QDesktopServices, "openUrl", return_value=True) as open_export:
     window.btn_export.click()

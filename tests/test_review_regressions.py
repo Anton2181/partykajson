@@ -13,6 +13,7 @@ from src.step_01_download_data import download_data
 from src.step_02_convert_data import convert_data, process_schedule
 from src.step_05_export_csv import export_csv_for_month
 from src.solver.solver import SATSolver
+from src.run_status import begin_run, record_result, finish_run
 
 
 @pytest.mark.parametrize("efforts", [[], [1.0], [0.06, 0.06, 0.06]])
@@ -72,6 +73,9 @@ def test_conversion_export_preserves_distinct_assignments(tmp_path, monkeypatch,
     (tmp_path / "data/processed/january_2026_groups.json").write_text(json.dumps(groups))
     (tmp_path / "data/results/january_2026_assignments.json").write_text(json.dumps(assignments))
 
+    run_id = begin_run(tmp_path / "data", tmp_path / "data/results", "january_2026")
+    record_result(tmp_path / "data/results", "january_2026", run_id)
+    finish_run(tmp_path / "data/results", "january_2026", run_id, "optimal")
     export_csv_for_month("january_2026")
 
     exported = pd.read_csv(tmp_path / "data/results/january_2026_filled.csv")
@@ -110,6 +114,7 @@ def test_aggregation_without_config_uses_default_prefix(tmp_path, monkeypatch):
     (processed / "january_2026_tasks.json").write_text("[]")
     monkeypatch.setattr(aggregation, "DATA_DIR", data)
     monkeypatch.setattr(aggregation, "PROCESSED_DIR", processed)
+    monkeypatch.setattr(aggregation, "ensure_conversion_current", lambda *args: None)
 
     aggregation.aggregate_groups()
 

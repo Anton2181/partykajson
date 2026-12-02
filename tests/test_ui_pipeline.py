@@ -158,3 +158,54 @@ def test_shutdown_stops_and_joins_the_worker(pipeline):
     assert not workers[0].running
     workers[0].finish()
     assert len(workers) == 1
+
+
+def test_failed_export_does_not_open_an_old_csv_or_generate_summary(pipeline, tmp_path):
+    controller, workers = pipeline
+    opened = []
+    controller.export_ready.connect(opened.append)
+    (tmp_path / 'january_2026_filled.csv').write_text('old export')
+    controller.export('january_2026')
+    workers[0].finish(1)
+    assert len(workers) == 1
+    assert opened == []
+    assert not controller.busy
+
+
+def test_failed_summary_does_not_open_an_old_csv(pipeline, tmp_path):
+    controller, workers = pipeline
+    opened = []
+    controller.export_ready.connect(opened.append)
+    (tmp_path / 'january_2026_filled.csv').write_text('old export')
+    controller.export('january_2026')
+    workers[0].finish()
+    workers[1].finish(1)
+    assert opened == []
+    assert not controller.busy
+
+
+def test_solver_launch_failure_invalidates_previous_current_result(pipeline, tmp_path):
+    from src.run_status import begin_run, finish_run, record_result, result_state
+    controller, workers = pipeline
+    run = begin_run(tmp_path / 'data', tmp_path, 'january_2026')
+    (tmp_path / 'january_2026_assignments.json').write_text('{}')
+    record_result(tmp_path, 'january_2026', run)
+    finish_run(tmp_path, 'january_2026', run, 'optimal')
+    assert result_state(tmp_path / 'data', tmp_path, 'january_2026').can_export
+    controller.start_search('january_2026')
+    workers[0].finish()
+    workers[1].finished.emit()  # No process was created.
+    assert not result_state(tmp_path / 'data', tmp_path, 'january_2026').can_export
+
+
+def test_stopped_solver_keeps_its_best_completed_result(pipeline, tmp_path):
+    from src.run_status import begin_run, record_result, result_state
+    controller, workers = pipeline
+    controller.start_search('january_2026')
+    workers[0].finish()
+    run = begin_run(tmp_path / 'data', tmp_path, 'january_2026')
+    (tmp_path / 'january_2026_assignments.json').write_text('{}')
+    record_result(tmp_path, 'january_2026', run)
+    controller.stop()
+    workers[1].finish(-15)
+    assert result_state(tmp_path / 'data', tmp_path, 'january_2026').can_export

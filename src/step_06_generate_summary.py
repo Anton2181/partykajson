@@ -23,6 +23,11 @@ from urllib.error import URLError
 
 import pandas as pd
 
+try:
+    from src.run_status import require_current_result, result_file
+except ModuleNotFoundError:
+    from run_status import require_current_result, result_file
+
 # ---------------------------------------------------------------------------
 # Paths
 # ---------------------------------------------------------------------------
@@ -94,7 +99,7 @@ def get_source_prefix() -> str:
 
 
 def load_assignments(prefix: str) -> dict:
-    path = RESULTS_DIR / f"{prefix}_assignments.json"
+    path = result_file(RESULTS_DIR, prefix, "assignments")
     return load_json(path)
 
 
@@ -555,6 +560,7 @@ def generate_summaries(source_prefix: str = None):
     if not source_prefix:
         source_prefix = get_source_prefix()
 
+    require_current_result(DATA_DIR, RESULTS_DIR, source_prefix)
     print(f"Generating summaries for: {source_prefix}")
 
     # Load data

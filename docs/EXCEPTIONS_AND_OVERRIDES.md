@@ -8,7 +8,7 @@ The strongest override in the system is a **Manual Assignment**.
 - **Effect**:
     1.  **Hard Constraint**: The solver is forced to assign this person (`x_group_person == 1`).
     2.  **Zero Cost**: The creation of variables ensures no alternate candidates are even considered.
-    3.  **Exemption**: Manual assignments are typically exempt from penalties like "Equalization" (see below).
+    3.  **Exemption**: Manual assignments are exempt from selected equality and cooldown penalties. Total effort equalization still includes their workload.
 
 ## 2. "Unavoidable" Candidates
 Sometimes, a person is not manually assigned, but they are the **only** valid option due to candidate filtering.
@@ -45,3 +45,17 @@ Some team members are marked as **"Both"** (Leader + Follower).
     - If a task requires a "Leader" and has a Starred Priority list, a "Both" user is **only** considered a priority candidate if they are manually starred *for that specific task*.
     - **Exception**: If a "Both" user is the **ONLY** starred candidate available for a Split Group (one Leader slot, one Follower slot), the system may infer priority contextually, but generally, explicit starring is preferred to avoid ambiguity.
 
+
+## 6. Shared Assignment Classification
+
+`src/assignment_policy.py` defines candidate selection and assignment provenance for the solver, penalty exemptions, dynamic effort targets, person reports, and effort charts:
+
+- **Manual**: An explicit assignee in the input group.
+- **Priority**: A selected member of the filtered priority list.
+- **Forced**: The only eligible candidate, or part of the existing N-for-N policy for groups with the same name and week (including different days).
+- **Automatic**: A solver choice outside those categories.
+- **Unassigned**: No assignee.
+
+Manual, priority, and forced assignments receive the same exemption treatment in equality and cooldown rules. These labels describe provenance; only explicit manual assignments are hard-fixed. The N-for-N policy does not by itself make a specific person mandatory. Locked members are excluded from automatic candidate lists, while explicit manual assignments retain their override.
+
+The effort chart separates these four assigned categories and shows board credit independently. Older result labels are refreshed on the next search.

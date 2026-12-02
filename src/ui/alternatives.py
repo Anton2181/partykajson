@@ -9,6 +9,7 @@ from PyQt6.QtWidgets import (
 )
 
 from ..assignment_alternatives import AssignmentAlternatives
+from ..run_status import result_state, result_file
 
 
 class AlternativesPanel(QWidget):
@@ -79,7 +80,7 @@ class AlternativesPanel(QWidget):
                 read(processed / f"{prefix}_groups.json", []),
                 read(processed / "calendar.json"),
                 read(processed / "tasks.json"),
-                read(self.results_dir / f"{prefix}_assignments.json", {}),
+                read(result_file(self.results_dir, prefix, "assignments"), {}),
             )
             for target_id, target in self.model.targets.items():
                 assignee = self.model.assignee(target_id) or "Unassigned"
@@ -94,7 +95,7 @@ class AlternativesPanel(QWidget):
                 index = self.task_combo.findData(previous_id)
                 if index >= 0:
                     self.task_combo.setCurrentIndex(index)
-        except (OSError, ValueError, KeyError, TypeError) as error:
+        except (OSError, ValueError, KeyError, TypeError, AttributeError, IndexError) as error:
             self.model = None
             self.task_combo.clear()
             self.status.setText(f"Cannot load alternatives for {prefix}: {error}. Download and process this month's data.")
@@ -139,5 +140,7 @@ class AlternativesPanel(QWidget):
             if not people:
                 QTreeWidgetItem(group, ["No matching people"])
             group.setExpanded(True)
-        source = "Saved solver assignments" if self.model.assignments else "Manual schedule assignments (no saved solver result)"
+        source = (result_state(self.data_dir, self.results_dir, self.prefix).message
+                  if self.model.assignments or (self.results_dir / f"{self.prefix}_assignments.json").exists()
+                  else "Manual schedule assignments (no saved solver result)")
         self.status.setText(f"{result.message}\n{source}".strip())

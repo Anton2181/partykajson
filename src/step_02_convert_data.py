@@ -6,8 +6,10 @@ import sys
 
 try:
     from src.schedule_identity import TaskIdGenerator, get_schedule_week
+    from src.preprocessing import conversion_inputs, record_stage
 except ModuleNotFoundError:
     from schedule_identity import TaskIdGenerator, get_schedule_week
+    from preprocessing import conversion_inputs, record_stage
 
 
 def process_task_availability(task_df):
@@ -282,10 +284,10 @@ def process_schedule(jan_df, tasks_data, calendar_data):
     return jan_tasks_data
 
 
-def convert_data(target_month=None):
-    base_dir = Path(".")
-    raw_dir = base_dir / "data" / "raw"
-    processed_dir = base_dir / "data" / "processed"
+def convert_data(target_month=None, *, data_dir=None):
+    data_dir = Path(data_dir) if data_dir is not None else Path("data")
+    raw_dir = data_dir / "raw"
+    processed_dir = data_dir / "processed"
     processed_dir.mkdir(parents=True, exist_ok=True)
     
     # Determine Target Month
@@ -295,6 +297,7 @@ def convert_data(target_month=None):
         else:
              target_month = "january_2026" # Default
              
+    source_inputs = conversion_inputs(data_dir, target_month)
     print(f"Target Month: {target_month}")
 
     # --- Process Task Availability ---
@@ -340,6 +343,7 @@ def convert_data(target_month=None):
     with open(yan_output_path, "w", encoding='utf-8') as f:
         json.dump(jan_tasks_data, f, indent=4, ensure_ascii=False)
     print(f"Saved monthly schedule to {yan_output_path}")
+    record_stage(data_dir, target_month, "conversion", source_inputs)
 
 if __name__ == "__main__":
     convert_data()

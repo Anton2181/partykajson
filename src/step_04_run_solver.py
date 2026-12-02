@@ -2,12 +2,16 @@
 import json
 import pathlib
 import sys
+import math
 
 # Resolve imports from the source tree even when launched outside the project.
 if __package__ in (None, ""):
     sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent.parent))
 
 from src.solver.solver import SATSolver
+from src.assignment_policy import AssignmentPolicy
+from src.preprocessing import require_preprocessing_current
+from src.run_status import atomic_write_json, begin_run, finish_run, record_result, result_state, new_snapshot, atomic_copy
 
 # Pre-load Matplotlib to avoid font cache building delay during solve
 import matplotlib
@@ -19,154 +23,97 @@ def load_json(path):
         return json.load(f)
         
 def calculate_dynamic_effort_threshold(groups, team_members):
-    import math
-    from collections import defaultdict
-    
-    # 1. Pre-calculate N-for-N Forced Groups
-    context_groups = defaultdict(list)
-    for g in groups:
-        key = (g['name'], g['week'], g['day'])
-        context_groups[key].append(g)
-        
-    forced_n_for_n_ids = set()
-    for key, grps in context_groups.items():
-        n_groups = len(grps)
-        all_candidates = set()
-        for g in grps:
-            cands = g.get('filtered_candidates_list')
-            if not cands: 
-                cands = g.get('candidates_list', [])
-            all_candidates.update(cands)
-            
-        if n_groups > 0 and len(all_candidates) == n_groups:
-            for g in grps:
-                forced_n_for_n_ids.add(g['id'])
+    policy = AssignmentPolicy(groups, team_members)
+    available = {person for group in groups for person in policy.candidates(group)
+                 if not policy.members.get(person, {}).get('locked', False)}
+    auto_effort = sum(group.get('effort', 0.0) for group in groups
+                      if any(not policy.is_exempt(group, person) for person in policy.candidates(group)))
+    return math.floor(auto_effort / len(available)) if available else 0.0
 
-    # 2. Sum Auto Effort & Find Available Members
-    auto_effort = 0.0
-    available_members = set()
-    
-    for g in groups:
-        # Check if they are part of any candidate list
-        cands = g.get('filtered_candidates_list')
-        if not cands:
-            cands = g.get('candidates_list', [])
-        available_members.update(cands)
-        
-        is_manual = False
-        if g.get('assignee'):
-            is_manual = True
-        elif cands and len(cands) == 1:
-            is_manual = True
-        elif g['id'] in forced_n_for_n_ids:
-            is_manual = True
-            
-        if not is_manual:
-            auto_effort += g.get('effort', 0.0)
-            
-    # Remove priority assignees from available members pool (optional, but they usually do heavy lifting)
-    # Actually, the user asked to divide by "number of team members that are available for any tasks for the month"
-    # The team_members list might have people who are 100% on leave. available_members tracks anyone who CAN do a task.
-    # Note: If priority assignees take ALL the manual effort and none of the auto effort, they shouldn't skew the auto_effort division.
-    # We will just divide by len(available_members) as requested.
-    
-    if len(available_members) == 0:
-        return 0.0
-        
-    return math.floor(auto_effort / len(available_members))
 
 def run_solver(source_prefix=None):
-    # Use CWD-relative data path
-    base_dir = pathlib.Path(".")
-    data_dir = base_dir / "data"
-    processed_dir = data_dir / "processed"
-    results_dir = data_dir / "results"
-    
-    # Ensure results directory exists
+    data_dir = pathlib.Path('data')
+    results_dir = data_dir / 'results'
     results_dir.mkdir(parents=True, exist_ok=True)
-    
-    # Load Config to determine scope if not provided
-    config = {}
-    penalty_config_path = data_dir / "penalty_config.json"
-    if penalty_config_path.exists():
-        config = load_json(penalty_config_path)
-        if not source_prefix:
-            scope = config.get("scope", {})
-            if "month" in scope and "year" in scope:
-                source_prefix = f"{scope['month'].lower()}_{scope['year']}"
-                print(f"Generated source prefix from config: {source_prefix}")
-            else:
-                source_prefix = scope.get("prefix", "january_2026")
-                print(f"Using scope prefix from config: {source_prefix}")
-    else:
-        if not source_prefix:
-             source_prefix = "january_2026"
-             print("Config not found, defaulting to january_2026")
-             
-    # Default threshold if config not found
-    effort_threshold = config.get("effort_threshold", 8.0)
+    config_path = data_dir / 'penalty_config.json'
+    config = load_json(config_path) if config_path.exists() else {}
+    if not source_prefix:
+        scope = config.get('scope', {})
+        source_prefix = (f"{scope['month'].lower()}_{scope['year']}"
+                         if 'month' in scope and 'year' in scope
+                         else scope.get('prefix', 'january_2026'))
+    run_id = begin_run(data_dir, results_dir, source_prefix)
+    solver = None
+    try:
+        require_preprocessing_current(data_dir, source_prefix)
+        config = load_json(config_path) if config_path.exists() else {}
+        groups_file = data_dir / 'processed' / f'{source_prefix}_groups.json'
+        print(f'Loading groups from {groups_file}...')
+        groups = load_json(groups_file)
+        team_members = load_json(data_dir / 'team_members.json')
+        effort_threshold = config.get('effort_threshold', 8.0)
+        if float(effort_threshold) == 0.0:
+            effort_threshold = calculate_dynamic_effort_threshold(groups, team_members)
+            print(f'Dynamic Mode Enabled: Auto-Threshold Calculated as {effort_threshold} effort per person.')
+        config['effort_threshold'] = effort_threshold
+        print('Initializing Solver...')
+        solver = SATSolver(groups, team_members, config=config)
 
-    groups_file = processed_dir / f"{source_prefix}_groups.json"
-    team_file = data_dir / "team_members.json"
+        def on_solution_found(provider):
+            assignments, penalties = solver.extract_solution(provider)
+            save_results(assignments, penalties, results_dir, source_prefix, groups,
+                         effort_threshold, team_members, run_id=run_id)
 
-    print(f"Loading groups from {groups_file}...")
-    groups = load_json(groups_file)
-    team_members = load_json(team_file)
-    
-    # Check for Dynamic Mode (Threshold = 0.0)
-    if float(effort_threshold) == 0.0:
-        effort_threshold = calculate_dynamic_effort_threshold(groups, team_members)
-        print(f"Dynamic Mode Enabled: Auto-Threshold Calculated as {effort_threshold} effort per person.")
+        print('Solving...')
+        assignments, penalties = solver.solve(solution_callback=on_solution_found)
+        if solver.last_status not in {'optimal', 'feasible'}:
+            message = f'No solution found ({solver.last_status}).'
+            raise RuntimeError(message)
+        # Empty schedules are valid solutions too.
+        save_results(assignments, penalties, results_dir, source_prefix, groups,
+                     effort_threshold, team_members, run_id=run_id)
+        finish_run(results_dir, source_prefix, run_id, solver.last_status)
+    except KeyboardInterrupt:
+        finish_run(results_dir, source_prefix, run_id, 'interrupted', 'Search stopped')
+        if not result_state(data_dir, results_dir, source_prefix).can_export:
+            raise RuntimeError('Search stopped without a usable saved solution.')
+    except Exception as error:
+        status = solver.last_status if solver is not None else 'failed'
+        if status not in {'infeasible', 'unknown', 'model_invalid'}:
+            status = 'failed'
+        finish_run(results_dir, source_prefix, run_id, status, str(error))
+        raise
 
-    print("Initializing Solver...")
-    config["effort_threshold"] = effort_threshold
 
-    solver = SATSolver(groups, team_members, config=config)
-    
-    # Callback wrapper to save results live
-    def on_solution_found(printer):
-        assignments, penalties = solver.extract_solution(printer)
-        save_results(assignments, penalties, results_dir, source_prefix, groups, effort_threshold, team_members)
+def save_results(assignments, penalties, results_dir, source_prefix, groups, effort_threshold=8.0, team_members=None, *, run_id=None):
+    penalties.sort(key=lambda item: (-item['cost'], item['rule']))
+    storage = new_snapshot(results_dir, source_prefix, run_id) if run_id is not None else results_dir
+    atomic_write_json(storage / f'{source_prefix}_assignments.json', assignments)
+    atomic_write_json(storage / f'{source_prefix}_penalties.json', penalties)
+    save_person_report(assignments, penalties, groups,
+                       storage / f'{source_prefix}_assignments_by_person.json', team_members)
+    generate_effort_chart(assignments, groups, storage / f'{source_prefix}_effort_chart.svg',
+                          effort_threshold, team_members=team_members)
+    if run_id is not None:
+        # Publish only a complete solution. Earlier snapshots remain untouched.
+        record_result(results_dir, source_prefix, run_id, directory=storage)
+        # Retain the familiar paths as convenience copies; the app reads the snapshot.
+        for suffix in ('assignments.json', 'penalties.json', 'assignments_by_person.json', 'effort_chart.svg'):
+            source = storage / f'{source_prefix}_{suffix}'
+            destination = results_dir / source.name
+            if source.exists():
+                atomic_copy(source, destination)
+            elif suffix == 'effort_chart.svg':
+                destination.unlink(missing_ok=True)
 
-    print("Solving...")
-    # Pass callback to solve
-    assignments, penalties = solver.solve(solution_callback=on_solution_found)
-    
-    # Final save (redundant if callback ran on last solution, but good for safety)
-    if assignments:
-        save_results(assignments, penalties, results_dir, source_prefix, groups, effort_threshold, team_members)
 
-def save_results(assignments, penalties, results_dir, source_prefix, groups, effort_threshold=8.0, team_members=None):
-    # Sort penalties: Cost (Desc) -> Rule (Asc)
-    penalties.sort(key=lambda x: (-x['cost'], x['rule']))
-
-    output_path = results_dir / f"{source_prefix}_assignments.json"
-    with open(output_path, 'w', encoding='utf-8') as f:
-        json.dump(assignments, f, indent=4, ensure_ascii=False)
-        
-    penalties_path = results_dir / f"{source_prefix}_penalties.json"
-    with open(penalties_path, 'w', encoding='utf-8') as f:
-        json.dump(penalties, f, indent=4, ensure_ascii=False)
-        
-    # print(f"Assignments saved to {output_path}") # Reduce noise during live updates
-    # print(f"Penalties saved to {penalties_path}")
-    
-    # Generate Person Report
-    person_report_path = results_dir / f"{source_prefix}_assignments_by_person.json"
-    save_person_report(assignments, penalties, groups, person_report_path)
-    # print(f"Person report saved to {person_report_path}")
-
-    # Generate Effort Chart
-    chart_path = results_dir / f"{source_prefix}_effort_chart.png"
-    generate_effort_chart(assignments, groups, chart_path, effort_threshold, team_members=team_members)
-    # print(f"Effort chart saved to {chart_path}")
-
-def save_person_report(assignments, penalties, groups, output_path):
+def save_person_report(assignments, penalties, groups, output_path, team_members=None):
     # assignments: dict of group_id -> {assignee, method, ...}
     # penalties: list of {person_name, rule, cost, details, ...}
     
     group_map = {g['id']: g for g in groups}
     person_data = {}
+    policy = AssignmentPolicy(groups, team_members or [])
     
     # 1. Map Assignments to People
     for g_id, res in assignments.items():
@@ -189,7 +136,7 @@ def save_person_report(assignments, penalties, groups, output_path):
             "family": group.get('family'),
             "role": group.get('role'),
             "group_id": g_id,
-            "method": res.get('method', 'automatic')
+            "method": policy.classify(group, person)
         })
         
     # 2. Map Penalties to People
@@ -218,114 +165,49 @@ def save_person_report(assignments, penalties, groups, output_path):
         # Simple tuple sort (week, day)
         person_data[person]["assignments"].sort(key=lambda x: (x.get('week', 0), x.get('day') or ''))
         
-    with open(output_path, 'w', encoding='utf-8') as f:
-        json.dump(person_data, f, indent=4, ensure_ascii=False)
+    atomic_write_json(output_path, person_data)
 
 def generate_effort_chart(assignments, groups, output_path, effort_threshold=8.0, args=None, team_members=None):
     # 1. Map Group ID -> Effort and Original Assignee
     # groups contains the INPUT state
     group_map = {g['id']: g for g in groups}
     
-    # 2. Pre-calculate N-for-N Forced Groups
-    # Group by (Name, Week, Day) context to find "N candidates for N repeats"
-    from collections import defaultdict
-    context_groups = defaultdict(list)
-    for g in groups:
-        # Use a tuple key: (name, week, day)
-        # Note: day might be None for Planning, but that's handled in aggregation now
-        key = (g['name'], g['week'], g['day'])
-        context_groups[key].append(g)
-        
-    forced_n_for_n_ids = set()
-    for key, grps in context_groups.items():
-        n_groups = len(grps)
-        # Get union of all candidates for these groups
-        all_candidates = set()
-        for g in grps:
-            # Use filtered if available, else full list
-            cands = g.get('filtered_candidates_list')
-            if not cands: 
-                cands = g.get('candidates_list', [])
-            all_candidates.update(cands)
-            
-        # Condition: If N groups == N unique candidates, all are forced (1-to-1)
-        if n_groups > 0 and len(all_candidates) == n_groups:
-            for g in grps:
-                forced_n_for_n_ids.add(g['id'])
-
-    # 3. Aggregate Effort per Person (Manual vs Auto)
-    manual_effort = {}
-    auto_effort = {}
+    policy = AssignmentPolicy(groups, team_members or [])
+    effort_by_method = {method: {} for method in ('manual', 'priority', 'forced', 'automatic')}
     board_bonus_effort = {}
-    
-    # Track all people encountered
-    all_people = set()
-    if team_members:
-        for t in team_members:
-            all_people.add(t['name'])
-            if t.get('board', False):
-                board_bonus_effort[t['name']] = effort_threshold
-
-    for g_id, details in assignments.items():
+    all_people = {member['name'] for member in team_members or []}
+    for member in team_members or []:
+        if member.get('board', False):
+            board_bonus_effort[member['name']] = effort_threshold
+    for group_id, details in assignments.items():
         person = details.get('assignee')
         if not person:
             continue
-            
         all_people.add(person)
-        effort = group_map.get(g_id, {}).get('effort', 0.0)
+        group = group_map.get(group_id)
+        if group is None:
+            continue
+        method = policy.classify(group, person)
+        bucket = effort_by_method[method]
+        bucket[person] = bucket.get(person, 0.0) + group.get('effort', 0.0)
 
-        # Check if this group was pre-assigned or effectively forced
-        original_group = group_map.get(g_id)
-        is_manual = False
-        
-        if original_group:
-            # A. Explicitly assigned
-            if original_group.get('assignee'):
-                is_manual = True
-            else:
-                # B. Priority Assignment
-                # If the assigned person was a priority candidate
-                p_cands = original_group.get('priority_candidates_list', [])
-                if person in p_cands:
-                    is_manual = True
-                
-                # C. Single Candidate (Only 1 option)
-                candidates = original_group.get('filtered_candidates_list')
-                if not candidates:
-                    candidates = original_group.get('candidates_list', [])
-                if candidates and len(candidates) == 1:
-                    is_manual = True
-                    
-                # D. N-for-N Forced
-                if g_id in forced_n_for_n_ids:
-                    is_manual = True
-        
-        if is_manual:
-            manual_effort[person] = manual_effort.get(person, 0.0) + effort
-        else:
-            auto_effort[person] = auto_effort.get(person, 0.0) + effort
-            
     # 4. Sort by Total Effort (Rising)
-    people_sorted = sorted(list(all_people), key=lambda p: manual_effort.get(p, 0) + auto_effort.get(p, 0) + board_bonus_effort.get(p, 0))
-    
+    people_sorted = sorted(all_people, key=lambda person: (
+        sum(bucket.get(person, 0.0) for bucket in effort_by_method.values())
+        + board_bonus_effort.get(person, 0.0), person,
+    ))
     if not people_sorted:
-        print("No assignments to plot.")
+        output_path.with_suffix('.svg').unlink(missing_ok=True)
         return
-
-    manual_vals = [manual_effort.get(p, 0.0) for p in people_sorted]
-    auto_vals = [auto_effort.get(p, 0.0) for p in people_sorted]
-    board_vals = [board_bonus_effort.get(p, 0.0) for p in people_sorted]
-    
-    # 5. Plot (Vertical Stacked Bars)
     plt.figure(figsize=(12, 5))
-    
-    # Plot Manual (Blue)
-    plt.bar(people_sorted, manual_vals, label="Manual", color='tab:blue')
-    
-    # Combine Auto and Board Bonus for the Auto category
-    combined_auto = [a + b for a, b in zip(auto_vals, board_vals)]
-    plt.bar(people_sorted, combined_auto, bottom=manual_vals, label="Auto", color='tab:orange')
-    
+    bottom = [0.0] * len(people_sorted)
+    buckets = [(method.title(), values) for method, values in effort_by_method.items()]
+    buckets.append(('Board credit', board_bonus_effort))
+    for label, bucket in buckets:
+        values = [bucket.get(person, 0.0) for person in people_sorted]
+        plt.bar(people_sorted, values, bottom=bottom, label=label)
+        bottom = [base + value for base, value in zip(bottom, values)]
+
     plt.xticks(rotation=60, ha='right')
     plt.ylabel("Load (Effort)")
     plt.title("Effort per person")
@@ -349,4 +231,8 @@ if __name__ == "__main__":
     p = None
     if len(sys.argv) > 1:
         p = sys.argv[1]
-    run_solver(p)
+    try:
+        run_solver(p)
+    except Exception as error:
+        print(str(error), file=sys.stderr)
+        sys.exit(1)

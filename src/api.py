@@ -120,7 +120,8 @@ async def websocket_solve(websocket: WebSocket):
             await websocket.send_json(data)
 
         await process.wait()
-        await websocket.send_json({"status": "complete", "return_code": process.returncode})
+        await websocket.send_json({"status": "complete" if process.returncode == 0 else "failed",
+                                   "return_code": process.returncode})
         
     except Exception as e:
         await websocket.send_json({"error": str(e)})

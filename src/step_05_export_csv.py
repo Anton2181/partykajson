@@ -5,8 +5,10 @@ import sys
 
 try:
     from src.schedule_identity import TaskIdGenerator, get_schedule_week
+    from src.run_status import require_current_result, result_file
 except ModuleNotFoundError:
     from schedule_identity import TaskIdGenerator, get_schedule_week
+    from run_status import require_current_result, result_file
 
 
 def load_json(path):
@@ -42,8 +44,7 @@ def export_csv_for_month(source_prefix=None):
     # A. Raw CSV (Source of Truth for ordering/structure)
     raw_csv_path = raw_dir / f"{source_prefix}.csv"
     if not raw_csv_path.exists():
-        print(f"Error: Raw CSV not found at {raw_csv_path}")
-        return
+        raise FileNotFoundError(f"Raw CSV not found at {raw_csv_path}")
 
     jan_df = pd.read_csv(raw_csv_path, encoding='utf-8')
     
@@ -52,11 +53,11 @@ def export_csv_for_month(source_prefix=None):
     groups = load_json(groups_path)
     
     # C. Assignments (Maps Group <-> Assignee)
-    assignments_path = results_dir / f"{source_prefix}_assignments.json"
+    assignments_path = result_file(results_dir, source_prefix, "assignments")
     if not assignments_path.exists():
-        print(f"Error: Assignments file not found at {assignments_path}. Run solver first.")
-        return
+        raise FileNotFoundError(f"Assignments file not found at {assignments_path}. Run solver first.")
         
+    require_current_result(data_dir, results_dir, source_prefix)
     assignments = load_json(assignments_path)
 
     # 3. Build Assignment Map (Task ID -> Assignee)
@@ -83,7 +84,7 @@ def export_csv_for_month(source_prefix=None):
                 assigned_person = val
         
         # Fallback to group definition (Manual assignments)
-        if not assigned_person:
+        if g_id not in assignments:
             assigned_person = group.get('assignee')
             
         if assigned_person:

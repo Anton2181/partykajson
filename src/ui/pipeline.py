@@ -3,6 +3,7 @@
 from PyQt6.QtCore import QObject, pyqtSignal
 
 from ..runtime import BASE_DIR, RESULTS_DIR
+from ..run_status import interrupt_run, record_failed_search
 from .script_worker import ScriptWorker
 
 
@@ -25,6 +26,7 @@ class PipelineController(QObject):
         self.state = "idle"
         self.prefix = ""
         self._pending_solver = False
+        self._stop_requested = False
 
     @property
     def busy(self):
@@ -34,6 +36,7 @@ class PipelineController(QObject):
         self.message.emit(text, level)
 
     def _start(self, script_name, args=None, *, solver=False):
+        self._stop_requested = False
         self.state = "solver" if solver else "step"
         self.worker = self.worker_factory(
             script_name, args, parse_output=solver, base_dir=self.base_dir,
@@ -80,6 +83,7 @@ class PipelineController(QObject):
 
     def stop(self):
         self._pending_solver = False
+        self._stop_requested = True
         if self.worker:
             self._log("Stopping solver...", "danger")
             self.worker.stop()
@@ -91,7 +95,13 @@ class PipelineController(QObject):
         script_name = worker.script_name
         success = worker.process is not None and worker.process.poll() == 0
         self.worker = None
-        self._log("Finished.", "success" if success else "danger")
+        if self._stop_requested and script_name == "step_04_run_solver.py":
+            interrupt_run(self.results_dir, self.prefix)
+        elif not success and script_name == "step_04_run_solver.py":
+            record_failed_search(self.base_dir / "data", self.results_dir, self.prefix,
+                                 "Solver process failed; see the console for details")
+        self._log("Search stopped." if self._stop_requested else ("Finished." if success else "Step failed."),
+                  "text_primary" if self._stop_requested else ("success" if success else "danger"))
         self.step_finished.emit()
 
         if self._pending_solver:
@@ -107,9 +117,7 @@ class PipelineController(QObject):
             self._start("step_06_generate_summary.py", [self.prefix])
             return
 
-        if script_name == "step_06_generate_summary.py" or (
-            script_name == "step_05_export_csv.py" and not success
-        ):
+        if script_name == "step_06_generate_summary.py" and success:
             csv_path = self.results_dir / f"{self.prefix}_filled.csv"
             if csv_path.exists():
                 self.export_ready.emit(str(csv_path))
@@ -123,6 +131,7 @@ class PipelineController(QObject):
     def shutdown(self):
         """Stop and join the active worker before its Qt owner is destroyed."""
         self._pending_solver = False
+        self._stop_requested = True
         worker = self.worker
         if worker and worker.isRunning():
             worker.stop()
@@ -131,3 +140,5 @@ class PipelineController(QObject):
                 if worker.process:
                     worker.process.kill()
                 worker.wait()
+            if worker.script_name == "step_04_run_solver.py":
+                interrupt_run(self.results_dir, self.prefix)

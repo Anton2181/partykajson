@@ -5,12 +5,12 @@ This document outlines the core principles behind the solver's design, focusing 
 ## 1. The Penalty Ladder: Relative Priority
 The core concept of our optimization strategy is the **Penalty Ladder** (defined in `penalty_config.json`).
 - **Hierarchy**: Rules are ordered from **Most Important** (Top) to **Least Important** (Bottom).
-- **Geometric Scaling**: We use a `penalty_ratio` (default 10) to strictly enforce this hierarchy.
+- **Geometric Scaling**: We use a `penalty_ratio` (default 10) to give higher rules larger weights.
     - Rule 1 Cost: $10^9$
     - Rule 2 Cost: $10^8$
     - ...
     - Rule 10 Cost: $10^0$
-- **Why?**: This ensures that **1 violation of a higher rule is ALWAYS worse than ANY number of violations of lower rules**. The solver will never "trade" a critical failure (like leaving a group empty) just to fix a minor inconvenience (like a slight effort imbalance).
+- **Trade-offs are allowed**: The solver minimizes the total weighted cost. Enough lower-priority penalties can outweigh one higher-priority penalty. For example, a coverage cost of 10 can be traded against a fairness cost of 16. Reordering the ladder changes these weights; it does not impose a strict optimization order. Hard constraints remain mandatory.
 
 ## 2. Geometric Penalties ($3^N$)
 Within a specific rule (e.g., "Don't work too many days in a row"), we often use a **Geometric Progression** (Base 3) for costs: $Cost = P \cdot 3^{N-2}$.
@@ -31,4 +31,4 @@ The codebase is designed to support a dynamic list of rules without performance 
 We prefer **Soft Constraints** (Penalties) over **Hard Constraints** (Forbidden states).
 - **Hard**: "Person CANNOT work 3 days." -> Result: Solver returns `INFEASIBLE` (Crash/No Schedule).
 - **Soft**: "Person PAYS 1,000,000 to work 3 days." -> Result: Solver avoids it if possible, but if it's the *only* way to cover the shift, it does it and reports the cost.
-- **Benefit**: The user always gets a schedule, even if it's imperfect. They can then see *where* the friction is (via the Penalties report) and adjust manually.
+- **Benefit**: Soft constraints allow an imperfect feasible schedule, with compromises shown in the Penalties report. Contradictory hard constraints can still make a search infeasible. The app reports that status and keeps older results available for review.

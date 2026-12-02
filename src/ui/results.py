@@ -16,6 +16,7 @@ from PyQt6.QtWidgets import (
 
 from .alternatives import AlternativesPanel
 from ..default_config import DEFAULT_LADDER
+from ..run_status import chart_is_current, result_file
 from .theme import COLORS
 from .widgets import AssignmentSortItem, NumericSortItem, SvgViewer
 
@@ -259,15 +260,15 @@ class ResultsPanel(QTabWidget):
         prefix = self.prefix
 
         # --- Update Effort Chart ---
-        chart_path = self.results_dir / f"{prefix}_effort_chart.svg"
-        if chart_path.exists():
-            try:
+        try:
+            chart_path = result_file(self.results_dir, prefix, "effort_chart", "svg")
+            if chart_path.exists() and chart_is_current(self.results_dir, prefix):
                 mtime = os.path.getmtime(chart_path)
-                if mtime > getattr(self, 'last_effort_mtime', 0):
+                if mtime > self.last_effort_mtime:
                     self.last_effort_mtime = mtime
                     self.effort_svg_widget.load(str(chart_path))
-            except Exception:
-                pass
+        except (OSError, ValueError, KeyError, TypeError, AttributeError):
+            pass
 
     def update_live_time(self):
         if not self.solve_start_time:
@@ -289,22 +290,44 @@ class ResultsPanel(QTabWidget):
         p1.setXRange(min_x, current_max, padding=0)
 
     def load_results(self):
-        # 1. Load Effort Chart (SVG)
-        prefix = self.prefix
-        self.load_alternatives()
+        self.load_errors = []
+        components = (
+            ('Alternatives', self.load_alternatives, None),
+            ('Effort chart', self._load_chart, None),
+            ('Assignments', self._load_assignments, self.tree_assign),
+            ('Penalties', self._load_penalties, self.tree_pen),
+            ('Daily workloads', self._load_workloads, self.tree_workload),
+        )
+        for name, load, tree in components:
+            try:
+                load()
+            except (OSError, ValueError, KeyError, TypeError, AttributeError, IndexError) as error:
+                self.load_errors.append(f'{name}: {error}')
+                self.log(f'Could not load {name}: {error}. Run Search to rebuild the report.', COLORS['danger'])
+                if tree is not None:
+                    tree.clear()
+                    item = QTreeWidgetItem(tree, ['Report unavailable', str(error)])
+                    item.setForeground(0, QColor(COLORS['danger']))
+                    item.setToolTip(0, 'Run Search to rebuild the report.')
+                elif name == 'Effort chart':
+                    self.effort_svg_widget.hide()
 
+    def _load_chart(self):
+        prefix = self.prefix
         # Look for SVG
-        chart_path = self.results_dir / f"{prefix}_effort_chart.svg"
-        if chart_path.exists():
+        chart_path = result_file(self.results_dir, prefix, "effort_chart", "svg")
+        if chart_path.exists() and chart_is_current(self.results_dir, prefix):
             self.effort_svg_widget.load(str(chart_path))
             self.effort_svg_widget.show()
         else:
             # Fallback text since QSvgWidget doesn't setText
             self.effort_svg_widget.hide()
-            self.log("Chart not found.", "orange")
+            self.log("Current effort chart is not available.", "orange")
 
+    def _load_assignments(self):
+        prefix = self.prefix
         # 2. Load Assignments (by Person)
-        assign_path = self.results_dir / f"{prefix}_assignments_by_person.json"
+        assign_path = result_file(self.results_dir, prefix, "assignments_by_person")
 
         self.tree_assign.clear()
         if assign_path.exists():
@@ -323,7 +346,7 @@ class ResultsPanel(QTabWidget):
                     t_item.setData(0, Qt.ItemDataRole.UserRole, task.get('group_id'))
                     txt = f"[{task.get('role', '?')}] {task.get('group_name','')}"
                     method = task.get('method', 'automatic') # default to automatic if missing
-                    week = task.get('week', 0)
+                    week = int(task.get('week') or 0)
                     day = task.get('day')
                     detail = f"W{week}" + (f" {day}" if day else "")
                     t_item.setText(0, txt)
@@ -340,8 +363,10 @@ class ResultsPanel(QTabWidget):
             # The custom class ensures tasks are sorted chronologically within each person.
             self.tree_assign.sortItems(0, Qt.SortOrder.AscendingOrder)
 
+    def _load_penalties(self):
+        prefix = self.prefix
         # 3. Load Penalties
-        pen_path = self.results_dir / f"{prefix}_penalties.json"
+        pen_path = result_file(self.results_dir, prefix, "penalties")
         self.tree_pen.clear()
         if pen_path.exists():
             with open(pen_path, 'r', encoding='utf-8') as f:
@@ -382,6 +407,9 @@ class ResultsPanel(QTabWidget):
             # Default Sort: Cost (Col 2) Descending
             self.tree_pen.sortItems(2, Qt.SortOrder.DescendingOrder)
 
+    def _load_workloads(self):
+        prefix = self.prefix
+        assign_path = result_file(self.results_dir, prefix, "assignments_by_person")
         # 4. Aggregate Daily Workloads
         self.tree_workload.clear()
 
@@ -402,7 +430,7 @@ class ResultsPanel(QTabWidget):
                         first_task_id = g['tasks'][0][0]
                         group_id_to_slot[g['id']] = task_id_to_slot.get(first_task_id)
             except Exception as e:
-                self.log(f"Error loading metadata for workload analysis: {e}", "orange")
+                raise ValueError(f"Could not load workload task details: {e}") from e
 
         if assign_path.exists():
             with open(assign_path, 'r', encoding='utf-8') as f:

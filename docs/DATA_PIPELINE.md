@@ -52,3 +52,9 @@ A "Shift" often consists of multiple related tasks (e.g., "Teaching" + "Preparat
 (See [SOLVER_ARCHITECTURE.md](SOLVER_ARCHITECTURE.md))
 
 After updating task identity rules, rerun Download (which includes conversion), Search, and Export for schedules with repeated task names at different times. Previously generated files retain their old task IDs.
+
+## Source integrity
+
+Each month has `data/processed/<prefix>_pipeline.json`, recording source and output fingerprints for conversion and aggregation. Conversion covers the raw monthly schedule and both availability CSVs. Aggregation covers the converted tasks, team members, task families, and prohibited pairs.
+
+Search rebuilds conversion when its raw inputs or processed outputs changed, then aggregates current groups. The standalone solver refuses missing or outdated stage proofs. A fresh solver run therefore cannot certify groups derived from an older raw schedule as current.

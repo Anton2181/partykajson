@@ -36,7 +36,7 @@ class PriorityOverlay(QDialog):
         self.layout = QVBoxLayout(self)
 
         # Instruction
-        self.layout.addWidget(QLabel("Drag and drop rows to reorder. Use checkbox to enable/disable rules."))
+        self.layout.addWidget(QLabel("Higher rules have larger weights; trade-offs are allowed. Use arrows to reorder and checkboxes to enable rules."))
 
         # Table
         self.table = QTableWidget()

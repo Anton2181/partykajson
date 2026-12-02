@@ -4,7 +4,7 @@ from datetime import datetime
 import json
 from pathlib import Path
 
-from PyQt6.QtCore import QUrl
+from PyQt6.QtCore import Qt, QUrl
 from PyQt6.QtGui import QDesktopServices, QFont, QIcon
 from PyQt6.QtWidgets import (
     QComboBox, QDoubleSpinBox, QFrame, QGroupBox, QHBoxLayout, QLabel,
@@ -13,6 +13,7 @@ from PyQt6.QtWidgets import (
 
 from ..default_config import DEFAULT_LADDER
 from ..runtime import BASE_DIR, DATA_DIR, ensure_data_directories
+from ..run_status import result_state
 from .families_editor import TaskFamiliesOverlay
 from .pipeline import PipelineController
 from .priority_editor import PriorityOverlay
@@ -64,6 +65,8 @@ class PartykaSolverApp(QMainWindow):
     def save_config(self):
         with open(self.config_path, 'w', encoding='utf-8') as f:
             json.dump(self.config, f, indent=4, ensure_ascii=False)
+        if hasattr(self, "result_status"):
+            self.update_button_states()
 
     def setup_ui(self):
         main_widget = QWidget()
@@ -226,6 +229,10 @@ class PartykaSolverApp(QMainWindow):
         right_layout.setContentsMargins(0, 0, 0, 0)
         right_layout.setSpacing(10)
 
+        self.result_status = QLabel()
+        self.result_status.setTextFormat(Qt.TextFormat.PlainText)
+        self.result_status.setWordWrap(True)
+        right_layout.addWidget(self.result_status)
         self.results = ResultsPanel(self.data_dir, self.results_dir)
         self.results.message.connect(self.log)
         right_layout.addWidget(self.results)
@@ -325,6 +332,7 @@ class PartykaSolverApp(QMainWindow):
 
         dlg = TaskFamiliesOverlay(self, str(data_path))
         dlg.exec()
+        self.update_button_states()
 
     def open_team_overlay(self):
         data_path = self.data_dir / "team_members.json"
@@ -366,16 +374,24 @@ class PartykaSolverApp(QMainWindow):
 
     def load_results(self):
         self.results.load_schedule(self.scope_prefix, self.config)
+        self.update_button_states()
 
     def update_button_states(self):
         busy = self.pipeline.busy
         can_solve = (self.data_dir / "processed" / f"{self.scope_prefix}_tasks.json").exists()
-        can_export = (self.results_dir / f"{self.scope_prefix}_assignments.json").exists()
+        saved = result_state(self.data_dir, self.results_dir, self.scope_prefix)
+        can_export = saved.can_export
+        if hasattr(self, "result_status"):
+            text = saved.message
+            if hasattr(self, 'results') and self.results.prefix == self.scope_prefix and self.results.load_errors:
+                text += ' Some reports could not be loaded; see the affected tabs.'
+            self.result_status.setText(text)
+            self.result_status.setStyleSheet(f"color: {COLORS['text_secondary'] if can_export else COLORS['danger']};")
         self.btn_download.setEnabled(not busy)
         self.btn_solve.setEnabled(self.pipeline.state == "solver" or (not busy and can_solve))
         self.btn_solve.setToolTip("Requires processed data (run Step 1)" if not can_solve else "")
         self.btn_export.setEnabled(not busy and can_export)
-        self.btn_export.setToolTip("Requires solution results" if not can_export else "")
+        self.btn_export.setToolTip(saved.message)
 
     def run_download_flow(self):
         label = f"{self.month_combo.currentText()} {self.year_combo.currentText()}"
@@ -404,6 +420,7 @@ class PartykaSolverApp(QMainWindow):
     def _on_solver_started(self, prefix):
         self.log_output.clear()
         self.results.start_progress(prefix)
+        self.result_status.setText("Search running. Saved results are not ready for export.")
 
     def _on_step_finished(self):
         self.results.stop_progress()

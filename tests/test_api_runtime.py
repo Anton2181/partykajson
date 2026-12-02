@@ -19,3 +19,11 @@ def test_live_solver_drains_diagnostic_output(tmp_path, monkeypatch):
                for message in messages)
     assert messages[-1] == {"status": "complete", "return_code": 0}
     socket.close.assert_awaited_once()
+
+
+def test_failed_live_solver_is_reported_as_failed(tmp_path, monkeypatch):
+    monkeypatch.setattr(api, 'script_command', lambda _: [sys.executable, '-c', 'raise SystemExit(1)'])
+    monkeypatch.setattr(api, 'BASE_DIR', tmp_path)
+    socket = AsyncMock()
+    asyncio.run(api.websocket_solve(socket))
+    assert socket.send_json.call_args.args[0] == {'status': 'failed', 'return_code': 1}

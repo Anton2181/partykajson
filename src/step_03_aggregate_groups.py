@@ -3,6 +3,13 @@ import pathlib
 import sys
 from collections import defaultdict
 
+try:
+    from src.preprocessing import ensure_conversion_current, aggregation_inputs, record_stage
+    from src.run_status import file_digest
+except ModuleNotFoundError:
+    from preprocessing import ensure_conversion_current, aggregation_inputs, record_stage
+    from run_status import file_digest
+
 def load_json(path):
     with open(path, 'r', encoding='utf-8') as f:
         return json.load(f)
@@ -645,6 +652,11 @@ def aggregate_groups(source_prefix=None):
              source_prefix = "january_2026"
              print("Config not found, defaulting to january_2026")
 
+    ensure_conversion_current(DATA_DIR, source_prefix)
+    source_inputs = aggregation_inputs(DATA_DIR, source_prefix)
+    if penalty_config_path.exists():
+        config = load_json(penalty_config_path)
+
     # Load Data
     tasks_filename = f"{source_prefix}_tasks.json"
     tasks_list = load_json(PROCESSED_DIR / tasks_filename)
@@ -655,6 +667,7 @@ def aggregate_groups(source_prefix=None):
     # --- Consistency Check ---
     if ensure_family_consistency(task_families):
         save_json(task_families, task_families_path)
+        source_inputs["task_families.json"] = file_digest(task_families_path)
         # Reload to be safe (though local object is updated in place)
         # task_families = load_json(task_families_path) 
     
@@ -670,6 +683,7 @@ def aggregate_groups(source_prefix=None):
     resolve_priority_deadlocks(groups_output, prohibited_pairs, {m['name']: m for m in team_members})
     
     save_json(groups_output, output_path)
+    record_stage(DATA_DIR, source_prefix, "aggregation", source_inputs)
     print(f"Aggregated {len(groups_output)} groups to {output_path}")
 
 def resolve_priority_deadlocks(groups, prohibited_pairs=None, member_map=None):

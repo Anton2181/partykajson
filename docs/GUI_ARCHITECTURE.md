@@ -21,7 +21,7 @@ The components live in `src/ui/`:
 
 The main window owns a `ResultsPanel` and a `PipelineController`. The controller does not access window widgets. It emits messages, progress data, state changes, solver start/completion events, and exported file paths. The main window connects these signals to the views and platform file opener.
 
-The result panel owns its chart timer and saved workload approvals. Its `load_schedule(prefix, config)` method receives the selected schedule explicitly. Alternative availability calculations remain outside the UI in `src/assignment_alternatives.py`.
+The result panel owns its chart timer and saved workload approvals. Each tab loads independently; a malformed report produces a visible error in that tab and does not prevent the window or other tabs from loading. Its `load_schedule(prefix, config)` method receives the selected schedule explicitly. Alternative availability calculations remain outside the UI in `src/assignment_alternatives.py`.
 
 Each editor resolves its configuration and related processed data from its supplied `data_path`. A dialog can be opened against a temporary data directory without changing module globals.
 
